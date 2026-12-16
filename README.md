@@ -1,3 +1,12 @@
+# ⬇️ DOWNLOAD (Windows)
+
+1. Bei GitHub eingeloggt sein.
+2. Hier klicken: **[Scheeberg-0.2.1-Setup.exe herunterladen](https://github.com/Xelaidiot/4-Gundis-1-Schneeberg/raw/main/DOWNLOAD/Scheeberg-0.2.1-Setup.exe)**
+3. Oder oben den Ordner **DOWNLOAD** öffnen → Datei anklicken → rechts oben auf den **Pfeil nach unten** (Download).
+4. Datei doppelklicken → „Weitere Informationen“ → „Trotzdem ausführen“.
+
+---
+
 # 4 Gundis 1 Scheeberg
 
 Koop-Spiel für 1–4 Spieler: Gemeinsam einen riesigen Eisberg wegschmelzen – und herausfinden, was darin steckt.
