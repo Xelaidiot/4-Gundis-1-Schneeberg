@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/
+tests/out/
+desktop/app/
+desktop/server.cjs
+desktop/release/
+*.sqlite*
+.npmrc

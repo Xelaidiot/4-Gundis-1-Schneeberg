@@ -1,0 +1,102 @@
+{
+  "name": "scheeberg-desktop",
+  "productName": "4 Gundis 1 Scheeberg",
+  "version": "0.2.1",
+  "description": "4 Gundis 1 Scheeberg – Koop-Eisschmelz-Spiel",
+  "author": "Gundis",
+  "main": "main.cjs",
+  "private": true,
+  "devDependencies": {
+    "electron": "^39.8.10",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "resedit-cli": "^2.0.0"
+  },
+  "scripts": {
+    "prepare-app": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "dist": "node build.mjs && electron-builder --publish never",
+    "dist:win": "node build.mjs && electron-builder --win --publish never",
+    "dist:mac": "node build.mjs && electron-builder --mac --publish never",
+    "dist:linux": "node build.mjs && electron-builder --linux --publish never",
+    "dist:win-installer": "node build.mjs && bash installer/build-win-installer.sh"
+  },
+  "build": {
+    "appId": "ch.gundis.scheeberg",
+    "productName": "4 Gundis 1 Scheeberg",
+    "artifactName": "Scheeberg-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "server.cjs",
+      "app/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asar": true,
+    "protocols": [
+      {
+        "name": "Scheeberg-Einladung",
+        "schemes": [
+          "scheeberg"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "4 Gundis 1 Scheeberg",
+      "language": "1031",
+      "installerLanguages": [
+        "de_DE"
+      ]
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.games",
+      "icon": "build/icon.png"
+    },
+    "dmg": {
+      "title": "4 Gundis 1 Scheeberg"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Game",
+      "icon": "build/icon.png",
+      "maintainer": "Gundis <gundis@example.invalid>",
+      "synopsis": "Koop-Eisschmelz-Spiel",
+      "syncDesktopName": true
+    },
+    "publish": [],
+    "executableName": "scheeberg"
+  },
+  "desktopName": "scheeberg.desktop"
+}
