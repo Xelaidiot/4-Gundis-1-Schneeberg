@@ -1,5 +1,5 @@
 /**
- * Zentrale Spielwerte für "4 Gundis 1 Scheeberg".
+ * Zentrale Spielwerte für "4 Gundis und 1 Schneeberg".
  * Alle Balancing-, Netzwerk- und Speicherwerte stehen hier, damit Server und
  * Client garantiert dieselben Zahlen verwenden.
  */
@@ -84,7 +84,7 @@ export const CONFIG = {
     nameMaxLength: 16,
   },
 
-  /** Der schmelzbare Scheeberg (Voxelfeld, Oberfläche per Marching Cubes). */
+  /** Der schmelzbare Schneeberg (Voxelfeld, Oberfläche per Marching Cubes). */
   ice: {
     /** Kantenlänge eines Voxels (m). */
     voxel: 0.5,

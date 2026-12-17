@@ -7,7 +7,7 @@ import { profileEditor } from './profileEditor';
 import { charDef } from '../game/avatar';
 import { settingsPanel } from './settings';
 import type { Profile, Settings } from '../storage';
-import { isDesktop, desktop, serverBase, setServerBase, resetServerBase, isLocalServer, localHostStatus, parseInvite } from '../env';
+import { isDesktop, desktop, serverBase, setServerBase, resetServerBase, isLocalServer, localHostStatus, parseInvite, inviteLinks } from '../env';
 
 export interface MenuActions {
   profile: () => Profile;
@@ -24,7 +24,7 @@ export class MainMenu {
   constructor(private readonly a: MenuActions, inviteCode: string | null, message: string | null) {
     this.root = mount(h('div', { class: 'screen-menu' },
       h('div', { class: 'title-wrap' },
-        h('h1', { class: 'logo' }, h('span', { class: 'num' }, '4'), ' Gundis ', h('span', { class: 'num' }, '1'), ' Scheeberg'),
+        h('h1', { class: 'logo' }, h('span', { class: 'num' }, '4'), ' Gundis und ', h('span', { class: 'num' }, '1'), ' Schneeberg'),
         h('p', { class: 'tagline' }, 'Föhnen, schaufeln, staunen – im Team bis zum Kern des Eisbergs.'),
         h('div', { class: 'menu-buttons' },
           h('button', { onclick: () => this.createDialog(), 'data-test': 'menu-create' }, '❄️  Spiel erstellen'),
@@ -41,6 +41,35 @@ export class MainMenu {
     ));
     if (message) this.messageDialog(message);
     else if (inviteCode) this.joinDialog(inviteCode);
+    this.watchUpdates();
+  }
+
+  /** Desktop-App: Hinweis und Knopf, wenn eine neue Version bereitsteht. */
+  private watchUpdates() {
+    const d = desktop;
+    if (!d?.checkUpdate || !d.installUpdate) return;
+    const show = (u: { version: string; notes: string; size: number } | null) => {
+      if (!u || !this.root.isConnected || this.root.querySelector('.update-box')) return;
+      const bar = h('div', { class: 'update-fill' });
+      const status = h('span', { class: 'muted small' }, u.notes || 'Neue Inhalte und Verbesserungen.');
+      const btn = h('button', { 'data-test': 'update-install' }, `⬆️ Jetzt auf ${u.version} aktualisieren`);
+      btn.onclick = async () => {
+        btn.disabled = true;
+        btn.textContent = 'Lädt …';
+        d.onUpdateProgress?.((p) => { bar.style.width = `${Math.round(p * 100)}%`; btn.textContent = `Lädt … ${Math.round(p * 100)} %`; });
+        const r = await d.installUpdate!();
+        if (r.ok) { btn.textContent = 'Installiere … das Spiel startet gleich neu'; }
+        else { btn.disabled = false; btn.textContent = '⬆️ Nochmal versuchen'; status.textContent = r.error ?? 'Fehler'; }
+      };
+      this.root.appendChild(h('div', { class: 'update-box panel' },
+        h('b', null, `✨ Update verfügbar: Version ${u.version}`),
+        status,
+        h('div', { class: 'update-track' }, bar),
+        btn,
+        h('span', { class: 'muted small' }, 'Deine Welten und Einstellungen bleiben erhalten.')));
+    };
+    d.onUpdate?.(show);
+    void d.checkUpdate().then(show).catch(() => {});
   }
 
   destroy() {
@@ -116,7 +145,7 @@ export class MainMenu {
         step('💰', 'Verkaufen', 'Bring den Schnee zum Schnee-Ankauf (links im Lager, E). Das Geld kommt in die Teamkasse.'),
         step('🔧', 'Aufrüsten', 'Bessere Werkzeuge schmelzen schneller, grössere Rucksäcke tragen mehr.'),
         step('⚡', 'Industrie', 'Baut das Schneekraftwerk: eingespeister Schnee wird Strom. Damit laufen Heizkanonen und andere Maschinen, die ihr am Berg aufstellt.'),
-        step('🏔️', 'Level 1 – Der Scheeberg', 'Schmelzt zusammen den Eisberg weg. Irgendetwas steckt darin …'),
+        step('🏔️', 'Level 1 – Der Schneeberg', 'Schmelzt zusammen den Eisberg weg. Irgendetwas steckt darin …'),
         step('🌀', 'Weiter geht’s', 'Ist ein Level geschafft, öffnet sich im Lager ein Portal. Der Host startet dort das nächste Level: Felsberg 🪨, Wüste ⏳ und zum Schluss der Mond 🌙 als Boss – jedes härter als das davor. Geld und Werkzeuge nehmt ihr mit.'),
       ),
       h('p', { class: 'muted small' }, 'Im Spiel startet beim ersten Mal ein Tutorial. Du kannst es im Pausenmenü (Esc) jederzeit wiederholen.'),
@@ -133,12 +162,14 @@ export class MainMenu {
   }
 
   private createDialog() {
-    const name = h('input', { type: 'text', value: `${charDef(this.a.profile().char).name}s Scheeberg`, maxLength: 28, 'data-test': 'world-name' });
+    const name = h('input', { type: 'text', value: `${charDef(this.a.profile().char, this.a.profile().look).name}s Schneeberg`, maxLength: 28, 'data-test': 'world-name' });
     const err = h('div', { class: 'error' });
     const go = h('button', { 'data-test': 'create-confirm' }, 'Erstellen');
     const submit = async () => {
       go.disabled = true; err.textContent = '';
       try {
+        // Neue Welten entstehen immer auf dem eigenen PC (auch wenn man zuletzt bei einem Freund war)
+        if (isDesktop && !isLocalServer()) resetServerBase();
         const { code } = await api.createWorld(name.value);
         await this.a.enterWorld(code);
       } catch (e) {
@@ -177,7 +208,20 @@ export class MainMenu {
       if (!isValidCode(code)) return;
       const my = ++lookup;
       try {
-        const w = await api.worldInfo(code);
+        let w;
+        try {
+          w = await api.worldInfo(code);
+        } catch (e) {
+          // Desktop-App: Code ist nicht auf diesem PC → im WLAN nach dem Gastgeber suchen
+          if (!(isDesktop && desktop?.findServer && /nicht gefunden|404|Keine Welt/i.test((e as Error).message ?? ''))) throw e;
+          info.textContent = '🔍 Suche das Spiel im WLAN …';
+          const found = await desktop.findServer(code);
+          if (my !== lookup) return;
+          if (!found) throw new Error('Spiel nicht gefunden. Seid ihr im selben WLAN? Sonst den ganzen Einladungstext (mit Server-Adresse) einfügen.');
+          setServerBase(found);
+          w = await api.worldInfo(code);
+          if (my !== lookup) return;
+        }
         if (my !== lookup) return;
         info.textContent = `„${w.name}“ · ${w.online}/${w.max} Spieler online · ${formatPlayTime(w.playTime)} gespielt`;
         if (w.online >= w.max) err.textContent = 'Diese Welt ist gerade voll.';
@@ -197,7 +241,8 @@ export class MainMenu {
     this.openDialog(
       h('h2', null, 'Spiel beitreten'),
       h('div', { class: 'stack' },
-        h('label', { class: 'muted' }, isDesktop ? 'Code oder Einladungslink' : 'Code aus der Einladung'), input, info, err,
+        h('label', { class: 'muted' }, isDesktop ? 'Code oder Einladungstext/-link' : 'Code aus der Einladung'), input, info, err,
+        !isDesktop && prefill ? h('a', { class: 'app-link', href: inviteLinks(normalizeCode(prefill)).app }, '🎮 Spiel installiert? Hier in der Desktop-App öffnen') : null,
         h('div', { class: 'row end' }, h('button', { class: 'ghost', onclick: () => this.closeDialog() }, 'Abbrechen'), go),
       ),
     );

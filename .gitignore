@@ -6,4 +6,3 @@ desktop/app/
 desktop/server.cjs
 desktop/release/
 *.sqlite*
-.npmrc

@@ -46,7 +46,8 @@ export function meshChunk(j: MeshJob): MeshResult {
     out[1] = d[i - SYs] - d[i + SYs];
     out[2] = d[i - SZs] - d[i + SZs];
   };
-  const order = [0, 2, 1];
+  // Reihenfolge so, dass die Vorderseite nach aussen zeigt (Normale = −Gradient der Dichte)
+  const order = [0, 1, 2];
   for (let y = j.y0; y < j.y1; y++) {
     for (let z = j.z0; z < j.z1; z++) {
       for (let x = j.x0; x < j.x1; x++) {

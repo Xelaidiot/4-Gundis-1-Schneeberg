@@ -9,6 +9,7 @@ import { ICE_SIZE, generateField, iceSum, meltSphere, raycastIce, sampleIce as s
 import { deflateRawSync } from 'node:zlib';
 import { owns, firstTool, toolRate, backpackCap, batteryCap, nearPlace, machineTarget, MACHINE_HEAD } from '../shared/economy';
 import { MachineState } from './state';
+import { CUSTOM_CHAR, sanitizeLook, encodeLook } from '../shared/customChar';
 import { LEVELS, levelDef } from '../shared/levels';
 import type { BuyMsg, PlaceMsg, MachineMsg, FeedbackMsg, TeleportMsg, LevelEventMsg } from '../shared/protocol';
 import { PlayerState, WorldState } from './state';
@@ -142,8 +143,9 @@ export class WorldRoom extends Room<WorldState> {
     }
 
     const hat = clampInt(options.hat, 0, HATS.length - 1, 0);
-    const wanted = clampInt(options.char, 0, CHARACTERS.length - 1, 0);
-    const member = store.upsertMember(this.code, key, CHARACTERS[wanted].name, wanted, hat);
+    const customLook = options.char === CUSTOM_CHAR ? sanitizeLook(options.look) : null;
+    const wanted = customLook ? CUSTOM_CHAR : clampInt(options.char, 0, CHARACTERS.length - 1, 0);
+    const member = store.upsertMember(this.code, key, customLook ? customLook.name : CHARACTERS[wanted].name, wanted, hat);
     const id = member.public_id;
 
     let p = this.state.players.get(id);
@@ -153,8 +155,15 @@ export class WorldRoom extends Room<WorldState> {
       this.state.players.set(id, p);
     }
     p.hat = hat;
-    p.char = this.freeChar(wanted, id);
-    p.name = CHARACTERS[p.char].name;
+    if (customLook) {
+      p.char = CUSTOM_CHAR;
+      p.look = encodeLook(customLook);
+      p.name = customLook.name;
+    } else {
+      p.char = this.freeChar(wanted, id);
+      p.look = '';
+      p.name = CHARACTERS[p.char].name;
+    }
     p.connected = true;
     p.isOwner = key === this.ownerKey;
     p.emote = -1;
@@ -246,9 +255,19 @@ export class WorldRoom extends Room<WorldState> {
       const p = this.playerOf(client);
       if (!p || !m) return;
       if (m.hat !== undefined) p.hat = clampInt(m.hat, 0, HATS.length - 1, p.hat);
-      if (m.char !== undefined) {
+      if (m.char === CUSTOM_CHAR) {
+        const look = sanitizeLook(m.look);
+        if (look) {
+          const old = p.name;
+          p.char = CUSTOM_CHAR;
+          p.look = encodeLook(look);
+          p.name = look.name;
+          if (old !== p.name) this.systemChat(`${old} heisst jetzt ${p.name}.`);
+        }
+      } else if (m.char !== undefined) {
         const c = clampInt(m.char, 0, CHARACTERS.length - 1, p.char);
         if (c !== p.char && this.charFree(c, p.id)) {
+          p.look = '';
           const old = p.name;
           p.char = c;
           p.name = CHARACTERS[c].name;
@@ -262,7 +281,7 @@ export class WorldRoom extends Room<WorldState> {
       const p = this.playerOf(client);
       if (!p?.isHost || this.state.phase !== 'lobby') return;
       this.state.phase = 'playing';
-      this.systemChat('Los geht’s! Der Scheeberg wartet.');
+      this.systemChat('Los geht’s! Der Schneeberg wartet.');
       this.saveNow('start');
     });
 
@@ -632,7 +651,7 @@ export class WorldRoom extends Room<WorldState> {
     if (!this.state.plantBuilt) return this.feedback(client, false, 'Maschinen brauchen Strom – zuerst das Kraftwerk bauen.');
     if (this.state.machines.size >= CONFIG.industry.maxMachines) return this.feedback(client, false, `Höchstens ${CONFIG.industry.maxMachines} Maschinen.`);
     const bc = CONFIG.world.bergCenter;
-    if (Math.hypot(m.x - bc.x, m.z - bc.z) > CONFIG.industry.placeRadius) return this.feedback(client, false, 'Zu weit weg vom Scheeberg.');
+    if (Math.hypot(m.x - bc.x, m.z - bc.z) > CONFIG.industry.placeRadius) return this.feedback(client, false, 'Zu weit weg vom Schneeberg.');
     if (Math.hypot(m.x - p.x, m.z - p.z) > 12) return this.feedback(client, false, 'Zu weit weg von dir.');
     const groundY = sampleGrid(this.grid, m.x, m.z);
     for (const o of this.state.machines.values()) if (Math.hypot(o.x - m.x, o.z - m.z) < 2.2) return this.feedback(client, false, 'Da steht schon eine Maschine.');
@@ -853,6 +872,7 @@ export class WorldRoom extends Room<WorldState> {
   }
 
   private charFree(c: number, selfId: string) {
+    if (c === CUSTOM_CHAR) return true; // eigene Figuren darf jeder haben
     for (const [id, p] of this.state.players) if (id !== selfId && p.char === c) return false;
     return true;
   }

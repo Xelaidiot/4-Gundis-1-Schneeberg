@@ -54,10 +54,12 @@ export class ViewModel {
   }
 
   /** Ärmel und Hand passend zur gewählten Figur. */
-  setCharacter(charId: number) {
-    if (charId === this.charId) return;
+  private lookKey = '';
+  setCharacter(charId: number, look = '') {
+    if (charId === this.charId && look === this.lookKey) return;
     this.charId = charId;
-    const c = charDef(charId);
+    this.lookKey = look;
+    const c = charDef(charId, look);
     ((this.hand.getObjectByName('sleeve') as THREE.Mesh).material as THREE.MeshStandardMaterial).color.setHex(c.jacket ?? c.skin);
     ((this.hand.getObjectByName('glove') as THREE.Mesh).material as THREE.MeshStandardMaterial).color.setHex(c.skin);
   }

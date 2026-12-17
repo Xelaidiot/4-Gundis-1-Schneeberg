@@ -1,8 +1,8 @@
 {
   "name": "scheeberg-desktop",
-  "productName": "4 Gundis 1 Scheeberg",
-  "version": "0.3.0",
-  "description": "4 Gundis 1 Scheeberg – Koop-Eisschmelz-Spiel",
+  "productName": "4 Gundis und 1 Schneeberg",
+  "version": "0.4.0",
+  "description": "4 Gundis und 1 Schneeberg – Koop-Eisschmelz-Spiel",
   "author": "Gundis",
   "main": "main.cjs",
   "private": true,
@@ -23,8 +23,8 @@
   },
   "build": {
     "appId": "ch.gundis.scheeberg",
-    "productName": "4 Gundis 1 Scheeberg",
-    "artifactName": "Scheeberg-${version}-${os}-${arch}.${ext}",
+    "productName": "4 Gundis und 1 Schneeberg",
+    "artifactName": "Schneeberg-${version}-${os}-${arch}.${ext}",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -40,7 +40,7 @@
     "asar": true,
     "protocols": [
       {
-        "name": "Scheeberg-Einladung",
+        "name": "Schneeberg-Einladung",
         "schemes": [
           "scheeberg"
         ]
@@ -63,7 +63,7 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "4 Gundis 1 Scheeberg",
+      "shortcutName": "4 Gundis und 1 Schneeberg",
       "language": "1031",
       "installerLanguages": [
         "de_DE"
@@ -82,7 +82,7 @@
       "icon": "build/icon.png"
     },
     "dmg": {
-      "title": "4 Gundis 1 Scheeberg"
+      "title": "4 Gundis und 1 Schneeberg"
     },
     "linux": {
       "target": [

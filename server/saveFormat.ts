@@ -20,7 +20,7 @@ export interface WorldSaveJson {
   createdAt: number;
   /** Letzte Position je Spieler-Schlüssel. */
   players: Record<string, PlayerSave>;
-  /** Geschmolzener Anteil des Scheebergs (0–1). Die Eisform selbst steht in der Sektion „ice“. */
+  /** Geschmolzener Anteil des Schneebergs (0–1). Die Eisform selbst steht in der Sektion „ice“. */
   melted: number;
   /** Eismenge des unberührten Bergs (Summe aller Dichten), Basis für den Fortschritt. */
   iceTotal?: number;
@@ -119,7 +119,7 @@ export function migrateSave(save: WorldSave): WorldSave {
     throw new Error(`Speicherstand stammt aus einer neueren Spielversion (${save.version})`);
   }
   const steps: Record<number, (s: WorldSave) => void> = {
-    // 1 → 2: Schmelzbarer Scheeberg. Alte Welten bekommen einen frischen Berg.
+    // 1 → 2: Schmelzbarer Schneeberg. Alte Welten bekommen einen frischen Berg.
     1: (s) => {
       Object.assign(s.json, {
         melted: 0, money: CONFIG.economy.startMoney, power: 0, plantBuilt: false, battery: 0, machines: [], inventory: {},

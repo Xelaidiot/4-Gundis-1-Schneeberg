@@ -50,7 +50,7 @@ export interface LevelDef {
 
 export const LEVELS: LevelDef[] = [
   {
-    id: 1, name: 'Der Scheeberg', subtitle: 'Level 1 · Eismeer', material: 'Eis', resource: 'Schnee', resourceIcon: '❄',
+    id: 1, name: 'Der Schneeberg', subtitle: 'Level 1 · Eismeer', material: 'Eis', resource: 'Schnee', resourceIcon: '❄',
     shape: 'iceberg', softness: 1, price: 1, kwhPerKg: 0.15, goal: 0.9, radius: 27, height: 43, gravity: 1,
     regrowPerSecond: 0, reveal: 'Ein Mammut mit Wikingerhelm auf einem Motorrad!', effect: 'steam',
     colors: {

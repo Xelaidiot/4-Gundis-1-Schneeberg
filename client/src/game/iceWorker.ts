@@ -1,4 +1,4 @@
-/** Erzeugt den unberührten Scheeberg im Hintergrund (für das Hauptmenü). */
+/** Erzeugt den unberührten Schneeberg im Hintergrund (für das Hauptmenü). */
 import { generateField } from '../../../shared/ice';
 
 self.onmessage = (e: MessageEvent<{ seed: number; level?: number }>) => {

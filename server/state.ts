@@ -4,6 +4,8 @@ export class PlayerState extends Schema {
   @type('string') id = '';
   @type('string') name = '';
   @type('uint8') char = 0;
+  /** Aussehen einer eigenen Figur (JSON), sonst leer */
+  @type('string') look = '';
   @type('uint8') hat = 0;
   @type('float32') x = 0;
   @type('float32') y = 0;
@@ -51,7 +53,7 @@ export class WorldState extends Schema {
   @type('float32') timeOfDay = 0.3;
   @type('float64') playTime = 0;
   @type('float32') timeScale = 1;
-  /** Geschmolzener Anteil des Scheebergs (0–1). */
+  /** Geschmolzener Anteil des Schneebergs (0–1). */
   @type('float32') melted = 0;
   /** Aktuelles Level (1–4) */
   @type('uint8') level = 1;

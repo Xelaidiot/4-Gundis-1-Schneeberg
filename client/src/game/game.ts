@@ -21,6 +21,7 @@ import { sampleIce } from '../../../shared/ice';
 import type { PlaceMsg } from '../../../shared/protocol';
 import type { MeltMsg, IceFullMsg, IceDiffMsg, TeleportMsg, LevelEventMsg } from '../../../shared/protocol';
 import { NO_TOOL, owns, toolRate } from '../../../shared/economy';
+import { CUSTOM_CHAR, encodeLook } from '../../../shared/customChar';
 import { levelDef, LEVELS } from '../../../shared/levels';
 
 export interface MachineView { id: string; kind: number; x: number; y: number; z: number; yaw: number; on: boolean; status: number; tx: number; ty: number; tz: number }
@@ -29,7 +30,7 @@ import type { Settings, Profile } from '../storage';
 export type Mode = 'menu' | 'lobby' | 'play';
 
 export interface PlayerView {
-  id: string; name: string; char: number; hat: number; connected: boolean; isHost: boolean; isOwner: boolean; ping: number;
+  id: string; name: string; char: number; look: string; hat: number; connected: boolean; isHost: boolean; isOwner: boolean; ping: number;
 }
 
 export class Game {
@@ -61,6 +62,9 @@ export class Game {
   onEconomy: (() => void) | null = null;
   private remoteTool = new Map<string, number>();
   readonly machineViews: MachineViews;
+  /** Figuren-Editor offen: Kamera nah an der eigenen Figur */
+  creatorView = false;
+  private creatorSpin = 0;
   /** Bau-Modus: Maschine wird gerade platziert. */
   placing: { kind: number } | null = null;
   placeValid = false;
@@ -140,6 +144,7 @@ export class Game {
     this.scene.add(this.camera);
     this.scene.add(this.me.root);
     window.addEventListener('resize', () => this.resize());
+    window.addEventListener('scheeberg:creator', (e) => { this.creatorView = !!(e as CustomEvent).detail; });
     this.resize();
   }
 
@@ -281,8 +286,9 @@ export class Game {
   }
 
   setPreviewProfile(p: Profile) {
-    this.me.setLook(charDef(p.char).name, p.char, p.hat);
-    this.vm.setCharacter(p.char);
+    const look = p.char === CUSTOM_CHAR && p.look ? encodeLook(p.look) : '';
+    this.me.setLook(charDef(p.char, look).name, p.char, p.hat, true, false, look);
+    this.vm.setCharacter(p.char, look);
   }
 
   setMode(mode: Mode) {
@@ -311,7 +317,7 @@ export class Game {
 
     const syncPlayer = (p: any, id: string) => {
       this.players.set(id, {
-        id, name: p.name, char: p.char, hat: p.hat, connected: p.connected, isHost: p.isHost, isOwner: p.isOwner, ping: p.ping,
+        id, name: p.name, char: p.char, look: p.look ?? '', hat: p.hat, connected: p.connected, isHost: p.isHost, isOwner: p.isOwner, ping: p.ping,
       });
       if (id === this.myId) {
         const econ = this.myTools !== p.tools || this.toolSlot !== p.tool || this.myBackpack !== p.backpack || Math.floor(this.mySnow) !== Math.floor(p.snow);
@@ -319,15 +325,15 @@ export class Game {
         if (econ) this.onEconomy?.();
         this.vm.setTool(p.tool);
         this.me.setTool(p.tool);
-        this.me.setLook(p.name, p.char, p.hat, true, p.isHost);
+        this.me.setLook(p.name, p.char, p.hat, true, p.isHost, p.look ?? '');
         this.me.setEmote(p.emote);
-        this.vm.setCharacter(p.char);
+        this.vm.setCharacter(p.char, p.look ?? '');
       } else {
         this.remoteMelting.set(id, !!p.melting && p.connected);
         this.remoteTool.set(id, p.tool);
         this.remotes.push({
           id, name: p.name, char: p.char, hat: p.hat, x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch,
-            anim: p.anim, connected: p.connected, isHost: p.isHost, emote: p.emote, tool: p.tool,
+            anim: p.anim, connected: p.connected, isHost: p.isHost, emote: p.emote, tool: p.tool, look: p.look ?? '',
         });
       }
     };
@@ -339,7 +345,7 @@ export class Game {
         const before = this.players.get(id);
         syncPlayer(p, id);
         const after = this.players.get(id)!;
-        if (!before || before.name !== after.name || before.char !== after.char || before.hat !== after.hat
+        if (!before || before.name !== after.name || before.char !== after.char || before.look !== after.look || before.hat !== after.hat
           || before.connected !== after.connected || before.isHost !== after.isHost || before.ping !== after.ping) {
           this.onPlayersChanged?.();
         }
@@ -404,7 +410,7 @@ export class Game {
     this.myId = id;
     this.remotes.remove(id);
     const p = this.players.get(id);
-    if (p) { this.me.setLook(p.name, p.char, p.hat, true, p.isHost); this.vm.setCharacter(p.char); }
+    if (p) { this.me.setLook(p.name, p.char, p.hat, true, p.isHost, p.look); this.vm.setCharacter(p.char, p.look); }
     this.onPlayersChanged?.();
   }
 
@@ -497,7 +503,7 @@ export class Game {
     ghost.position.set(p.x, y, p.z);
     const bc = CONFIG.world.bergCenter;
     let reason = '';
-    if (Math.hypot(p.x - bc.x, p.z - bc.z) > CONFIG.industry.placeRadius) reason = 'Zu weit weg vom Scheeberg';
+    if (Math.hypot(p.x - bc.x, p.z - bc.z) > CONFIG.industry.placeRadius) reason = 'Zu weit weg vom Schneeberg';
     else if (Math.hypot(p.x - this.local.feet.x, p.z - this.local.feet.z) > 12) reason = 'Zu weit weg von dir';
     else if ([...this.machines.values()].some((m) => Math.hypot(m.x - p.x, m.z - p.z) < 2.2)) reason = 'Da steht schon eine Maschine';
     else if (this.ice.data && sampleIce(this.ice.data, p.x, y + 1, p.z) >= 100) reason = 'Da ist noch Eis im Weg';
@@ -654,6 +660,15 @@ export class Game {
       const p = this.mode === 'lobby' ? local.feet : new THREE.Vector3(S.x, world.heightAt(S.x, S.z), S.z);
       this.me.root.position.copy(p);
       this.me.root.rotation.y = Math.atan2(this.camera.position.x - p.x, this.camera.position.z - p.z) + Math.PI;
+      if (this.creatorView) {
+        // Figuren-Editor: Nahaufnahme, Figur dreht sich langsam
+        this.creatorSpin += dt * 0.5;
+        const front = Math.atan2(this.camera.position.x - p.x, this.camera.position.z - p.z);
+        const cam = new THREE.Vector3(p.x + Math.sin(front) * 3.4, p.y + 1.35, p.z + Math.cos(front) * 3.4);
+        this.camera.position.copy(cam);
+        this.camera.lookAt(p.x - Math.cos(front) * 0.9, p.y + 1.0, p.z + Math.sin(front) * 0.9);
+        this.me.root.rotation.y = front + Math.PI + Math.sin(this.creatorSpin) * 0.9;
+      }
       this.me.animate(dt, 0, 0, 0);
     }
 

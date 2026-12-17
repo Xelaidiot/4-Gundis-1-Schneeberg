@@ -121,7 +121,7 @@ export class Hud {
   refreshPlayers() {
     const list = [...this.game.players.values()];
     this.plist.replaceChildren(...list.map((p) => h('div', { class: `p ${p.connected ? '' : 'off'}` },
-      h('span', { class: 'dot', style: { background: cssColor(colorHex(p.char)) } }),
+      h('span', { class: 'dot', style: { background: cssColor(colorHex(p.char, p.look)) } }),
       h('span', { class: 'n' }, `${p.isHost ? '★ ' : ''}${p.name}${p.id === this.game.myId ? ' (du)' : ''}`),
       h('span', { class: 'ping' }, p.connected ? `${p.ping} ms` : 'weg …'),
     )));

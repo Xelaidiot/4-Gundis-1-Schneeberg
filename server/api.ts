@@ -52,7 +52,7 @@ export function createApi(store: Store): Router {
     const { key } = req.body ?? {};
     if (!isValidKey(key)) return void res.status(400).json({ error: 'Ungültige Spieler-ID.' });
     if (rateLimited(req.ip || 'x', 10)) return void res.status(429).json({ error: 'Zu viele neue Welten – bitte kurz warten.' });
-    const name = sanitizeName(req.body?.name, 28) || 'Scheeberg';
+    const name = sanitizeName(req.body?.name, 28) || 'Schneeberg';
     try {
       const code = store.createWorld(key, name);
       res.json({ code });

@@ -1,5 +1,5 @@
 /**
- * Der Scheeberg auf dem Client: Dichtefeld → Oberfläche (Marching Cubes) je Chunk,
+ * Der Schneeberg auf dem Client: Dichtefeld → Oberfläche (Marching Cubes) je Chunk,
  * Kollision für die Spielfigur und Vorhersage des eigenen Schmelzens.
  */
 import * as THREE from 'three';

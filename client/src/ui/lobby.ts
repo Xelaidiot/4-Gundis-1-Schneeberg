@@ -7,9 +7,12 @@ import type { Net } from '../net';
 import type { Profile } from '../storage';
 import { Chat } from './chat';
 import { h, mount, cssColor, copyText, inviteLink, toast } from './dom';
+import { isDesktop, inviteText } from '../env';
+import { CUSTOM_CHAR } from '../../../shared/customChar';
 import { profileEditor } from './profileEditor';
 
 export class Lobby {
+  private lastLookSend = 0;
   private root: HTMLElement;
   private slots: HTMLElement;
   private startBox: HTMLElement;
@@ -26,16 +29,27 @@ export class Lobby {
     const code = net.code;
     this.slots = h('div');
     this.startBox = h('div', { class: 'lobby-start' });
-    this.editor = profileEditor(profile, (p, field) => {
+    this.editor = profileEditor(profile, (p, field, live) => {
       onProfile(p);
+      // eigene Figur: Aussehen mitschicken (beim Bearbeiten höchstens alle 300 ms)
+      if (field === 'char' && p.char === CUSTOM_CHAR) {
+        const now = performance.now();
+        if (live && now - this.lastLookSend < 300) return;
+        this.lastLookSend = now;
+        net.send(MSG.PROFILE, { char: p.char, look: p.look });
+        return;
+      }
       net.send(MSG.PROFILE, { [field]: p[field] });
     }, () => new Map([...game.players.values()].filter((p) => p.id !== game.myId).map((p) => [p.char, p.name] as [number, string])));
     this.chat.onSend = (text) => net.send(MSG.CHAT, { text });
 
     const linkBtn = h('button', { class: 'secondary', 'data-test': 'copy-link' }, '🔗 Link kopieren');
     linkBtn.onclick = async () => { toast((await copyText(inviteLink(code))) ? 'Einladungslink kopiert!' : inviteLink(code)); };
-    const codeBtn = h('button', { class: 'ghost' }, 'Code kopieren');
-    codeBtn.onclick = async () => { if (await copyText(code)) toast('Code kopiert!'); };
+    const codeBtn = h('button', { class: isDesktop ? 'secondary' : 'ghost', 'data-test': 'copy-invite' }, isDesktop ? '📋 Einladung kopieren' : 'Code kopieren');
+    codeBtn.onclick = async () => {
+      if (isDesktop) { if (await copyText(inviteText(code))) toast('Einladung kopiert – einfach per WhatsApp & Co. schicken!'); }
+      else if (await copyText(code)) toast('Code kopiert!');
+    };
 
     this.root = mount(h('div', { class: 'lobby' },
       h('div', { class: 'lobby-head' },
@@ -68,7 +82,7 @@ export class Lobby {
     if (sig === this.lastSig) return;
     this.lastSig = sig;
     const rows: HTMLElement[] = players.map((p) => h('div', { class: 'slot', 'data-test': 'slot' },
-      h('div', { class: 'dot', style: { background: cssColor(colorHex(p.char)) } }),
+      h('div', { class: 'dot', style: { background: cssColor(colorHex(p.char, p.look)) } }),
       h('div', { class: 'who' },
         h('b', null, `${p.isHost ? '★ ' : ''}${p.name}${p.id === this.game.myId ? ' (du)' : ''}`),
         h('span', null, `${HATS[p.hat]?.name ?? ''}${p.connected ? '' : ' · Verbindung weg …'}`),

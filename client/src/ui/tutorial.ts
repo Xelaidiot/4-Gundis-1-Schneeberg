@@ -50,7 +50,7 @@ export class Tutorial {
     const P = CONFIG.places;
     const bc = CONFIG.world.bergCenter;
     this.steps = [
-      { title: 'Willkommen am Scheeberg! 🏔️', text: 'Beweg die Maus, um dich umzuschauen.', done: () => this.turned > 1.6 },
+      { title: 'Willkommen am Schneeberg! 🏔️', text: 'Beweg die Maus, um dich umzuschauen.', done: () => this.turned > 1.6 },
       { title: 'Laufen', text: 'Lauf mit W A S D herum. Mit Shift rennst du.', done: (t) => t.moved() > 5 },
       { title: 'Springen', text: 'Drück die Leertaste zum Springen.', done: () => this.jumped },
       {
@@ -62,7 +62,7 @@ export class Tutorial {
         done: () => owns(game.myTools, 0),
       },
       {
-        title: 'Zum Scheeberg', text: 'Lauf zum riesigen Eisberg.', target: () => ({ x: bc.x, z: bc.z + CONFIG.ice.radius }),
+        title: 'Zum Schneeberg', text: 'Lauf zum riesigen Eisberg.', target: () => ({ x: bc.x, z: bc.z + CONFIG.ice.radius }),
         done: () => Math.hypot(game.local!.feet.x - bc.x, game.local!.feet.z - bc.z) < CONFIG.ice.radius + 8,
       },
       {
@@ -74,7 +74,7 @@ export class Tutorial {
         target: () => P.sell, done: () => this.sold,
       },
       {
-        title: 'Geschafft! 🎉', text: 'Kauft bessere Werkzeuge, grössere Rucksäcke, baut das ⚡ Schneekraftwerk und stellt Maschinen auf. Gemeinsam schmelzt ihr den ganzen Scheeberg – was wohl darin steckt?',
+        title: 'Geschafft! 🎉', text: 'Kauft bessere Werkzeuge, grössere Rucksäcke, baut das ⚡ Schneekraftwerk und stellt Maschinen auf. Gemeinsam schmelzt ihr den ganzen Schneeberg – was wohl darin steckt?',
         done: () => this.finishedAt > 0 && performance.now() - this.finishedAt > 12000,
       },
     ];

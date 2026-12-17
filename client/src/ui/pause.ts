@@ -69,7 +69,7 @@ export class PauseMenu {
     linkBtn.onclick = async () => { toast((await copyText(inviteLink(code))) ? 'Einladungslink kopiert!' : inviteLink(code)); };
     this.body.replaceChildren(
       h('div', { class: 'stack' }, ...[...this.game.players.values()].map((p) => h('div', { class: 'slot' },
-        h('div', { class: 'dot', style: { background: cssColor(colorHex(p.char)) } }),
+        h('div', { class: 'dot', style: { background: cssColor(colorHex(p.char, p.look)) } }),
         h('div', { class: 'who' }, h('b', null, `${p.isHost ? '★ ' : ''}${p.name}${p.id === this.game.myId ? ' (du)' : ''}`),
           h('span', null, p.connected ? `${p.ping} ms` : 'Verbindung weg – Platz bleibt reserviert')),
         amHost && p.id !== this.game.myId && !p.isOwner

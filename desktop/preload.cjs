@@ -11,6 +11,11 @@ contextBridge.exposeInMainWorld('scheebergDesktop', {
   onInvite: (cb) => ipcRenderer.on('desktop:invite', (_e, code) => cb(code)),
   pendingInvite: () => ipcRenderer.invoke('desktop:pendingInvite'),
   serverStatus: () => ipcRenderer.invoke('desktop:serverStatus'),
+  findServer: (code) => ipcRenderer.invoke('desktop:findServer', code),
+  checkUpdate: () => ipcRenderer.invoke('desktop:checkUpdate'),
+  installUpdate: () => ipcRenderer.invoke('desktop:installUpdate'),
+  onUpdate: (cb) => ipcRenderer.on('desktop:update', (_e, u) => cb(u)),
+  onUpdateProgress: (cb) => ipcRenderer.on('desktop:updateProgress', (_e, p) => cb(p)),
   openExternal: (url) => ipcRenderer.send('desktop:openExternal', url),
   quit: () => ipcRenderer.send('desktop:quit'),
 });

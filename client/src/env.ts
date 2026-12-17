@@ -11,6 +11,13 @@ export interface DesktopBridge {
   port: number;
   onInvite(cb: (invite: string) => void): void;
   pendingInvite(): Promise<string | null>;
+  /** Automatische Updates */
+  checkUpdate?(): Promise<{ version: string; notes: string; size: number } | null>;
+  installUpdate?(): Promise<{ ok: boolean; error?: string }>;
+  onUpdate?(cb: (u: { version: string; notes: string; size: number }) => void): void;
+  onUpdateProgress?(cb: (p: number) => void): void;
+  /** Sucht im WLAN den PC, der die Welt mit diesem Code hostet. */
+  findServer?(code: string): Promise<string | null>;
   serverStatus(): Promise<{ running: boolean; external: boolean; error: string | null; port: number; lan: string[] }>;
   openExternal(url: string): void;
   quit(): void;
@@ -73,6 +80,13 @@ export function inviteLinks(code: string) {
   return { web: `${pub}/?w=${code}`, app: `scheeberg://join/${code}?s=${encodeURIComponent(host)}` };
 }
 
+/** Einladungstext zum Verschicken (WhatsApp usw.): Code + Adresse + Browser-Link. */
+export function inviteText(code: string) {
+  const l = inviteLinks(code);
+  const host = publicServer().replace(/^https?:\/\//i, '');
+  return `Komm in mein Schneeberg-Spiel! 🏔️\nCode: ${code}\nServer: ${host}\n(In der App unter „Spiel beitreten“ diesen ganzen Text einfügen – oder im Browser öffnen: ${l.web})`;
+}
+
 /**
  * Versteht alles, was man als Einladung bekommen kann:
  *  „ABC123“, „http://192.168.1.5:2567/?w=ABC123“, „scheeberg://join/ABC123?s=…“.
@@ -82,7 +96,11 @@ export function parseInvite(text: string): { code: string; server: string | null
   const t = text.trim();
   const app = t.match(/^scheeberg:\/\/join\/([A-Za-z0-9]+)(?:\?s=([^&#\s]+))?/i);
   if (app) return { code: app[1].toUpperCase(), server: app[2] ? decodeURIComponent(app[2]) : null };
-  const web = t.match(/^(https?:\/\/[^/?#\s]+)[^?#\s]*\?(?:.*&)?w=([A-Za-z0-9]+)/i);
+  const web = t.match(/(https?:\/\/[^/?#\s]+)[^?#\s]*\?(?:[^\s]*&)?w=([A-Za-z0-9]+)/i);
   if (web) return { code: web[2].toUpperCase(), server: web[1] };
+  // eingefügter Einladungstext: „Code: ABC123 … Server: 192.168.1.23:2567“
+  const code = t.match(/\b([A-Za-z2-9]{6})\b/g)?.find((c) => /[0-9]/.test(c) || c === c.toUpperCase());
+  const host = t.match(/\b(\d{1,3}(?:\.\d{1,3}){3}(?::\d{2,5})?)\b/);
+  if (code && host) return { code: code.toUpperCase(), server: host[1].includes(':') ? host[1] : `${host[1]}:2567` };
   return { code: t, server: null };
 }

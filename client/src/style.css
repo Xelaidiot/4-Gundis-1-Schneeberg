@@ -200,7 +200,7 @@ input.code { text-transform: uppercase; letter-spacing: 8px; font-size: 28px; te
 .muted.small { font-size: 12.5px; }
 .setting.quality { grid-template-columns: 1fr; gap: 6px; }
 
-/* Fortschritt des Scheebergs */
+/* Fortschritt des Schneebergs */
 .hud-progress { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); min-width: 320px; text-align: center;
   background: rgba(10,25,45,.72); border-radius: 14px; padding: 8px 14px 10px; }
 .prog-label { font-weight: 800; font-size: 14px; margin-bottom: 6px; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
@@ -265,3 +265,31 @@ input.code { text-transform: uppercase; letter-spacing: 8px; font-size: 28px; te
 .level-banner p { margin: 0; font-size: 18px; line-height: 1.4; }
 .level-banner.out { opacity: 0; transform: translate(-50%, -20px); }
 @keyframes bannerIn { from { transform: translate(-50%, -40px) scale(.8); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
+
+.app-link { display: block; margin-top: 6px; padding: 10px 12px; border-radius: 10px; background: rgba(255,210,63,.15); color: #ffd23f; font-weight: 800; text-decoration: none; text-align: center; }
+.char-portrait .hair.long { width: 34px; height: 42px; border-radius: 16px 16px 8px 8px; z-index: 0; }
+.char-portrait .face { z-index: 1; }
+
+.update-box { position: absolute; right: 24px; bottom: 24px; width: 340px; display: flex; flex-direction: column; gap: 8px; border: 2px solid #4cff6a; }
+.update-track { height: 6px; background: rgba(255,255,255,.15); border-radius: 4px; overflow: hidden; }
+.update-fill { height: 100%; width: 0; background: #4cff6a; transition: width .2s; }
+
+/* Figuren-Editor */
+.char-card.custom .char-portrait.plus { display: grid; place-items: center; font-size: 34px; font-weight: 900; color: var(--accent); border: 3px dashed rgba(255,255,255,.3); border-radius: 12px; }
+.creator { position: fixed; left: 18px; top: 18px; bottom: 18px; z-index: 40; display: flex; }
+.creator-panel { width: min(430px, calc(100vw - 36px)); display: flex; flex-direction: column; gap: 10px; max-height: 100%; }
+.creator-panel h2 { margin: 0; }
+.cr-scroll { overflow: auto; display: grid; gap: 12px; padding-right: 6px; }
+.cr-row { display: grid; gap: 6px; }
+.cr-row > label { font-weight: 800; font-size: 13px; opacity: .8; }
+.cr-row input[type=text] { font-size: 16px; }
+.cr-range { display: flex; align-items: center; gap: 12px; }
+.cr-range input { flex: 1; accent-color: var(--warm); }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.swatches .swatch { width: 30px; height: 30px; }
+.swatch.on { border-color: #fff; box-shadow: 0 0 0 3px var(--warm); }
+.swatch.none { background: rgba(255,255,255,.1); color: #fff; font-weight: 900; }
+.color-in { width: 34px; height: 30px; border: 0; padding: 0; background: none; cursor: pointer; }
+.cr-toggle { display: inline-flex; gap: 6px; align-items: center; background: rgba(255,255,255,.1); padding: 8px 12px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+body.creating .screen.dim, body.creating .screen-menu, body.creating .lobby-me { visibility: hidden; }
+body.creating .creator { visibility: visible; }

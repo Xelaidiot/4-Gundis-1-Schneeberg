@@ -1,4 +1,4 @@
-; Windows-Installer für „4 Gundis 1 Scheeberg“
+; Windows-Installer für „4 Gundis und 1 Schneeberg“
 Unicode true
 SetCompressor /SOLID lzma
 !include "MUI2.nsh"
@@ -6,14 +6,14 @@ SetCompressor /SOLID lzma
 !ifndef VERSION
   !define VERSION "0.0.0"
 !endif
-!define APPNAME "4 Gundis 1 Scheeberg"
+!define APPNAME "4 Gundis und 1 Schneeberg"
 !define EXE "scheeberg.exe"
-!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Scheeberg"
+!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Schneeberg"
 
 Name "${APPNAME}"
-OutFile "..\release\Scheeberg-${VERSION}-Setup.exe"
-InstallDir "$LOCALAPPDATA\Programs\Scheeberg"
-InstallDirRegKey HKCU "Software\Scheeberg" "InstallDir"
+OutFile "..\release\Schneeberg-${VERSION}-Setup.exe"
+InstallDir "$LOCALAPPDATA\Programs\Schneeberg"
+InstallDirRegKey HKCU "Software\Schneeberg" "InstallDir"
 RequestExecutionLevel user
 BrandingText "${APPNAME} ${VERSION}"
 
@@ -37,6 +37,9 @@ Section "Spiel" SecMain
   ; laufendes Spiel vorher beenden (sonst sind Dateien gesperrt)
   nsExec::Exec 'taskkill /F /IM ${EXE}'
   Sleep 500
+  ; Verknüpfungen der alten Namensform entfernen
+  Delete "$DESKTOP\4 Gundis 1 Scheeberg.lnk"
+  RMDir /r "$SMPROGRAMS\4 Gundis 1 Scheeberg"
   SetOutPath "$INSTDIR"
   File /r "..\release\win-unpacked\*.*"
   WriteUninstaller "$INSTDIR\Deinstallieren.exe"
@@ -46,9 +49,9 @@ Section "Spiel" SecMain
   CreateShortCut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
   CreateShortCut "$SMPROGRAMS\${APPNAME}\Deinstallieren.lnk" "$INSTDIR\Deinstallieren.exe"
 
-  WriteRegStr HKCU "Software\Scheeberg" "InstallDir" "$INSTDIR"
+  WriteRegStr HKCU "Software\Schneeberg" "InstallDir" "$INSTDIR"
   ; Einladungslinks scheeberg://join/CODE
-  WriteRegStr HKCU "Software\Classes\scheeberg" "" "URL:Scheeberg-Einladung"
+  WriteRegStr HKCU "Software\Classes\scheeberg" "" "URL:Schneeberg-Einladung"
   WriteRegStr HKCU "Software\Classes\scheeberg" "URL Protocol" ""
   WriteRegStr HKCU "Software\Classes\scheeberg\DefaultIcon" "" "$INSTDIR\${EXE},0"
   WriteRegStr HKCU "Software\Classes\scheeberg\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
@@ -63,6 +66,12 @@ Section "Spiel" SecMain
   WriteRegDWORD HKCU "${UNINSTKEY}" "NoRepair" 1
 SectionEnd
 
+; Nach einem automatischen Update (still installiert) das Spiel gleich wieder starten
+Function .onInstSuccess
+  IfSilent 0 +2
+    Exec '"$INSTDIR\${EXE}"'
+FunctionEnd
+
 Section "Uninstall"
   nsExec::Exec 'taskkill /F /IM ${EXE}'
   Sleep 500
@@ -72,5 +81,5 @@ Section "Uninstall"
   RMDir /r "$SMPROGRAMS\${APPNAME}"
   DeleteRegKey HKCU "Software\Classes\scheeberg"
   DeleteRegKey HKCU "${UNINSTKEY}"
-  DeleteRegKey HKCU "Software\Scheeberg"
+  DeleteRegKey HKCU "Software\Schneeberg"
 SectionEnd

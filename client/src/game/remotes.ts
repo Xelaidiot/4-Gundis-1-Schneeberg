@@ -8,7 +8,7 @@ interface Snap { t: number; x: number; y: number; z: number; yaw: number; pitch:
 export interface RemoteSource {
   id: string; name: string; char: number; hat: number;
   x: number; y: number; z: number; yaw: number; pitch: number;
-  anim: number; connected: boolean; isHost: boolean; emote: number; tool: number;
+  anim: number; connected: boolean; isHost: boolean; emote: number; tool: number; look: string;
 }
 
 class Remote {
@@ -45,7 +45,7 @@ export class Remotes {
       if (r.snaps.length > 30) r.snaps.shift();
     }
     r.anim = src.anim;
-    r.avatar.setLook(src.name, src.char, src.hat, src.connected, src.isHost);
+    r.avatar.setLook(src.name, src.char, src.hat, src.connected, src.isHost, src.look);
     r.avatar.setEmote(src.emote);
     r.avatar.setTool(src.tool);
   }

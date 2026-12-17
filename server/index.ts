@@ -52,7 +52,7 @@ async function main() {
   }
 
   await gameServer.listen(PORT, HOST);
-  console.log(`[server] 4 Gundis 1 Scheeberg läuft auf http://localhost:${PORT} (${PROD ? 'Produktion' : 'Entwicklung'}${DEBUG ? ', Debug' : ''})`);
+  console.log(`[server] 4 Gundis und 1 Schneeberg läuft auf http://localhost:${PORT} (${PROD ? 'Produktion' : 'Entwicklung'}${DEBUG ? ', Debug' : ''})`);
   console.log(`[server] Datenbank: ${DB_FILE}`);
   (process as any).parentPort?.postMessage({ type: 'ready', port: PORT });
 

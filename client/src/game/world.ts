@@ -416,7 +416,7 @@ export class World {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.2, 0.14), wood);
     post.position.set(sx, h(sx, sz) + 1.1, sz);
     camp.add(post);
-    const board = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.55, 0.08), new THREE.MeshStandardMaterial({ map: signTexture('➜ SCHEEBERG') }));
+    const board = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.55, 0.08), new THREE.MeshStandardMaterial({ map: signTexture('➜ SCHNEEBERG') }));
     board.position.set(sx, h(sx, sz) + 1.8, sz);
     board.rotation.y = 0.15;
     camp.add(board);

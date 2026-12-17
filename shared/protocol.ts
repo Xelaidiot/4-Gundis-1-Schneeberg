@@ -2,20 +2,27 @@
 
 export const ROOM_NAME = 'world';
 
-export type HairStyle = 'messy' | 'wavy' | 'sidepart' | 'curly' | 'quiff';
+export type HairStyle = 'messy' | 'wavy' | 'sidepart' | 'curly' | 'quiff' | 'long';
 export type PantsStyle = 'jeans' | 'jorts' | 'sweats' | 'leggings';
 
 /**
- * Die fünf spielbaren Gundis. Jede Figur gibt es pro Welt nur einmal.
+ * Die sechs spielbaren Gundis. Jede Figur gibt es pro Welt nur einmal.
  * `accent` färbt Namensschild, Markierungen und Chat.
  */
-export const CHARACTERS = [
+export interface CharacterDef {
+  id: number; name: string; accent: number; skin: number; hair: number; hairStyle: HairStyle;
+  shirt: number; jacket: number | null; suspenders: boolean; earphones: boolean;
+  pants: number; pantsStyle: PantsStyle; socks: number; shoes: number; tagline: string; height: number;
+}
+
+export const CHARACTERS: readonly CharacterDef[] = [
   {
     id: 0, name: 'Leon', accent: 0xb0434f,
     skin: 0xf0c2a2, hair: 0x7a5534, hairStyle: 'messy' as HairStyle,
     shirt: 0xe6dccb, jacket: 0x3e2328 as number | null, suspenders: false, earphones: false,
     pants: 0x50555c, pantsStyle: 'jeans' as PantsStyle, socks: 0xeeeeee, shoes: 0xc9c4ba,
     tagline: 'Offene Jacke, breite Jeans, immer am Grinsen.',
+    height: 1,
   },
   {
     id: 1, name: 'Tamino', accent: 0xe8b62c,
@@ -23,6 +30,7 @@ export const CHARACTERS = [
     shirt: 0xf3f3ef, jacket: null, suspenders: false, earphones: false,
     pants: 0x5d636b, pantsStyle: 'jorts' as PantsStyle, socks: 0xf7f7f7, shoes: 0x23252a,
     tagline: 'Blonde Wellen, Jorts und weisse Socken.',
+    height: 1,
   },
   {
     id: 2, name: 'Soner', accent: 0xe0402a,
@@ -30,6 +38,7 @@ export const CHARACTERS = [
     shirt: 0xf2f2ee, jacket: null, suspenders: true, earphones: false,
     pants: 0xb9bbbe, pantsStyle: 'sweats' as PantsStyle, socks: 0xeeeeee, shoes: 0xd9d9d9,
     tagline: 'Hosenträger hängen lassen ist ein Lifestyle.',
+    height: 1,
   },
   {
     id: 3, name: 'Alex', accent: 0xf08a24,
@@ -37,6 +46,7 @@ export const CHARACTERS = [
     shirt: 0x1d1d20, jacket: null, suspenders: false, earphones: true,
     pants: 0xc6c7c9, pantsStyle: 'sweats' as PantsStyle, socks: 0xeeeeee, shoes: 0xcfcfcf,
     tagline: 'Locken, schwarzes Shirt, Kopfhörer drin.',
+    height: 1,
   },
   {
     id: 4, name: 'Teo', accent: 0xff3fa4,
@@ -44,10 +54,18 @@ export const CHARACTERS = [
     shirt: 0x2f6f6a, jacket: null, suspenders: false, earphones: false,
     pants: 0xff3fa4, pantsStyle: 'leggings' as PantsStyle, socks: 0xffffff, shoes: 0xededed,
     tagline: 'Petrol-Shirt, pinke Leggings. Selbstbewusst.',
+    height: 1,
   },
-] as const;
+  {
+    id: 5, name: 'Big M', accent: 0xa66bff,
+    skin: 0xf3cbb0, hair: 0xf0d27a, hairStyle: 'long' as HairStyle,
+    shirt: 0xc9a7ff, jacket: null, suspenders: false, earphones: false,
+    pants: 0x3b5b8c, pantsStyle: 'jeans' as PantsStyle, socks: 0xffffff, shoes: 0xf5f5f5,
+    tagline: 'Gross, blond, unaufhaltsam.',
+    height: 1.13,
+  },
+];
 
-export type CharacterDef = (typeof CHARACTERS)[number];
 
 export const HATS = [
   { id: 0, name: 'Keine Mütze' },
@@ -90,6 +108,8 @@ export interface JoinOptions {
   key: string;
   char: number;
   hat: number;
+  /** Eigene Figur (char = CUSTOM_CHAR): Aussehen als JSON */
+  look?: unknown;
 }
 
 export interface MoveMsg {
@@ -98,7 +118,7 @@ export interface MoveMsg {
   anim: number;
 }
 
-export interface ProfileMsg { char?: number; hat?: number }
+export interface ProfileMsg { char?: number; hat?: number; look?: unknown }
 export interface ChatMsgIn { text: string }
 export interface MarkerMsgIn { x: number; y: number; z: number }
 export interface KickMsg { id: string }

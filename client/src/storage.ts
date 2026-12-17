@@ -1,3 +1,4 @@
+import { CUSTOM_CHAR, CustomLook, sanitizeLook } from '../../shared/customChar';
 import type { QualitySetting } from './game/post';
 /** Lokale Daten im Browser: anonyme Spieler-ID, Profil, Einstellungen. */
 import { CONFIG } from '../../shared/config';
@@ -21,15 +22,17 @@ export function playerKey(): string {
 }
 
 /** Gewählte Figur (Leon, Tamino, Soner, Alex, Teo) und Mütze. */
-export interface Profile { char: number; hat: number }
+export interface Profile { char: number; hat: number; /** eigene Figur */ look?: CustomLook }
 
 export function loadProfile(): Profile {
   try {
     const p = JSON.parse(localStorage.getItem(K_PROFILE) || 'null');
     if (p && typeof p.char === 'number') {
+      const look = p.look ? sanitizeLook(p.look) ?? undefined : undefined;
       return {
-        char: Math.min(CHARACTERS.length - 1, Math.max(0, p.char | 0)),
+        char: p.char === CUSTOM_CHAR && look ? CUSTOM_CHAR : Math.min(CHARACTERS.length - 1, Math.max(0, p.char | 0)),
         hat: Math.min(HATS.length - 1, Math.max(0, p.hat | 0)),
+        look,
       };
     }
   } catch { /* neu anlegen */ }

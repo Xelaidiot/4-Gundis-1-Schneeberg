@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { buildTool } from './tools';
+import { CUSTOM_CHAR, CustomLook, sanitizeLook, lookToDef, encodeLook } from '../../../shared/customChar';
 import { Anim, CHARACTERS, CharacterDef, EMOTES } from '../../../shared/protocol';
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
@@ -18,13 +19,21 @@ function mat(color: number, roughness = 0.78, metalness = 0) {
 
 const WHITE = 0xf5f5f0, DARK = 0x1a1a1a;
 
-export function charDef(id: number): CharacterDef {
+const lookCache = new Map<string, CharacterDef>();
+/** Figur-Definition: feste Figur oder eigene Figur (aus dem Aussehen-JSON). */
+export function charDef(id: number, look?: string | CustomLook | null): CharacterDef {
+  if (id === CUSTOM_CHAR && look) {
+    const key = typeof look === 'string' ? look : encodeLook(look);
+    let d = lookCache.get(key);
+    if (!d) { const l = sanitizeLook(look); d = l ? lookToDef(l) : CHARACTERS[0]; lookCache.set(key, d); }
+    return d;
+  }
   return CHARACTERS[id] ?? CHARACTERS[0];
 }
 
 /** Akzentfarbe einer Figur (Namensschild, Chat, Markierungen). */
-export function colorHex(charId: number) {
-  return charDef(charId).accent;
+export function colorHex(charId: number, look?: string | null) {
+  return charId === CUSTOM_CHAR && !look ? 0x2fd6a0 : charDef(charId, look).accent;
 }
 
 const skinCache = new Map<number, THREE.MeshStandardMaterial>();
@@ -126,6 +135,22 @@ function buildHair(c: CharacterDef): THREE.Group {
       blob(0.038, 0.04, 0.17, -0.168, 1, 1, 0.8);
       blob(0.038, 0.12, 0.15, -0.14, 1, 1, 0.8, hiMat);
       break;
+    case 'long': { // Big M: lange blonde Haare bis über die Schultern, Pony
+      // Haarvorhang hinten bis zu den Schulterblättern
+      const fall = mesh(new THREE.CapsuleGeometry(0.19, 0.3, 10, 24), hairMat);
+      fall.scale.set(1.12, 1, 0.55); fall.position.set(0, -0.2, 0.09);
+      g.add(fall);
+      // Seitensträhnen neben dem Gesicht
+      for (const x of [-1, 1]) {
+        const side = mesh(new THREE.CapsuleGeometry(0.06, 0.28, 8, 16), x > 0 ? hiMat : hairMat);
+        side.position.set(x * 0.185, -0.12, -0.02); side.rotation.z = x * 0.08; side.scale.set(1, 1, 1.4);
+        g.add(side);
+      }
+      // seitlicher Pony
+      blob(0.07, -0.06, 0.16, -0.16, 1.5, 0.6, 0.8, hiMat).rotation.z = 0.35;
+      blob(0.06, 0.07, 0.165, -0.155, 1.2, 0.6, 0.8);
+      break;
+    }
     case 'quiff': { // Teo: kurze Seiten, Tolle vorne hochgestellt
       cap.scale.set(1, 0.88, 1);
       blob(0.075, 0, 0.17, -0.15, 1.35, 0.8, 0.9, hiMat).rotation.x = 0.5;
@@ -273,7 +298,7 @@ export class Avatar {
   private emoteSprite: THREE.Sprite | null = null;
   private walkPhase = 0;
   private emoteTime = 0;
-  private current = { name: '', char: -1, hat: -1, connected: true, host: false };
+  private current: { name: string; char: number; hat: number; connected: boolean; host: boolean; look?: string } = { name: '', char: -1, hat: -1, connected: true, host: false, look: '' };
   private ghostMats = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   emote = -1;
 
@@ -406,6 +431,11 @@ export class Avatar {
       const w = mesh(new THREE.SphereGeometry(0.032, 16, 12), eyeWhite, false); w.scale.set(1, 1, 0.55);
       const p = mesh(new THREE.SphereGeometry(0.018, 12, 10), iris, false); p.position.z = -0.014;
       e.add(w, p); e.position.set(x, 0.015, -0.183);
+      if (c.hairStyle === 'long') { // Wimpern
+        const lash = mesh(new THREE.BoxGeometry(0.05, 0.008, 0.01), mat(0x2a1d15, 0.6), false);
+        lash.position.set(0, 0.03, -0.012); lash.rotation.z = x > 0 ? -0.15 : 0.15;
+        e.add(lash);
+      }
       return e;
     };
     const browMat = mat(darker(c.hair, 0.8), 0.7);
@@ -453,25 +483,28 @@ export class Avatar {
     if (id >= 0 && id < 8) this.tool.add(buildTool(id));
   }
 
-  setLook(name: string, charId: number, hatId: number, connected = true, host = false) {
+  setLook(name: string, charId: number, hatId: number, connected = true, host = false, look = '') {
     const cur = this.current;
-    const c = charDef(charId);
-    if (cur.char !== charId) {
+    const c = charDef(charId, look);
+    const lookChanged = (cur.look ?? '') !== look;
+    if (cur.char !== charId || lookChanged) {
       this.build(c);
+      // Big M ist grösser
+      this.body.scale.setScalar(c.height ?? 1);
       cur.hat = -1;
     }
     if (cur.hat !== hatId) {
       this.hatHolder.clear();
       this.hatHolder.add(buildHat(hatId, c.accent));
     }
-    if (this.showTag && (cur.name !== name || cur.char !== charId || cur.connected !== connected || cur.host !== host)) {
+    if (this.showTag && (cur.name !== name || cur.char !== charId || lookChanged || cur.connected !== connected || cur.host !== host)) {
       if (this.tag) { this.root.remove(this.tag); this.tag.material.map?.dispose(); this.tag.material.dispose(); }
       this.tag = nameSprite((host ? '★ ' : '') + name, c.accent, connected ? '' : ' (weg …)');
-      this.tag.position.y = 2.3;
+      this.tag.position.y = 2.3 * (c.height ?? 1);
       this.root.add(this.tag);
     }
-    if (cur.connected !== connected || (cur.char !== charId && !connected)) this.setGhost(!connected);
-    this.current = { name, char: charId, hat: hatId, connected, host };
+    if (cur.connected !== connected || ((cur.char !== charId || lookChanged) && !connected)) this.setGhost(!connected);
+    this.current = { name, char: charId, hat: hatId, connected, host, look };
   }
 
   private setGhost(ghost: boolean) {

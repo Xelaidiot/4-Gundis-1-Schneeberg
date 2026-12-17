@@ -1,5 +1,5 @@
 /**
- * Der schmelzbare Scheeberg als Dichtefeld (Uint8 je Gitterpunkt, 0 = Luft, 255 = massives Eis).
+ * Der schmelzbare Schneeberg als Dichtefeld (Uint8 je Gitterpunkt, 0 = Luft, 255 = massives Eis).
  * Die Oberfläche liegt bei ISO = 128. Server und Client benutzen exakt diese Funktionen:
  * der Server ist die Autorität, der Client sagt das eigene Schmelzen sofort voraus.
  */

@@ -252,7 +252,7 @@ async function main() {
   await pages[1].evaluate(() => window.__scheeberg.net.send('marker', { x: 0, y: 1.2, z: 40 }));
   check(await waitFor(pages[3], () => window.__scheeberg.game.markers.list.length > 0, null, 15000, 'marker'), 'Markierung kommt bei anderen an');
 
-  console.log('\n5b) Inventar, Laden und gemeinsames Schmelzen am Scheeberg');
+  console.log('\n5b) Inventar, Laden und gemeinsames Schmelzen am Schneeberg');
   const inv0 = await Promise.all(pages.map((p) => p.evaluate(() => window.__scheeberg.game.myTools)));
   check(inv0.every((t) => t === 0), 'Alle starten mit leerem Inventar');
   const blocked = await pages[0].evaluate(async () => {
@@ -305,7 +305,7 @@ async function main() {
   check(snow.every((s) => s >= 10), `Alle haben Schnee gesammelt (${snow.join(' / ')} kg)`);
   await sleep(4000); // Diffs + Abgleich der Vorhersage
   const melted = await pages[0].evaluate(() => window.__scheeberg.game.melted);
-  check(melted > 0, `Scheeberg schmilzt (${(melted * 100).toFixed(3)} %)`);
+  check(melted > 0, `Schneeberg schmilzt (${(melted * 100).toFixed(3)} %)`);
   const hashes = await Promise.all(pages.map((p) => p.evaluate(ICE_HASH)));
   check(hashes.every((x) => x && x === hashes[0]), `Alle sehen exakt dasselbe Eis (${hashes.join(' ')})`);
   // Spieler 2 verkauft seinen Schnee
