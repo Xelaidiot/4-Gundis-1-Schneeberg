@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../../shared/config';
 import { buildHeightGrid, sampleGrid } from '../../../shared/terrain';
+import { levelDef, LevelDef } from '../../../shared/levels';
+import { buildRevealModel } from './reveals';
 import { noiseNormalMap, softDot } from './textures';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -63,8 +65,11 @@ export class World {
   private flag: THREE.Mesh | null = null;
   readonly fog: THREE.Fog;
 
-  constructor(readonly scene: THREE.Scene, readonly seed: number) {
-    this.grid = buildHeightGrid(seed);
+  readonly def: LevelDef;
+
+  constructor(readonly scene: THREE.Scene, readonly seed: number, readonly level = 1) {
+    this.def = levelDef(level);
+    this.grid = buildHeightGrid(seed, level);
     scene.add(this.group);
 
     // Himmel
@@ -80,7 +85,7 @@ export class World {
     sky.renderOrder = -10;
     this.group.add(sky);
 
-    this.fog = new THREE.Fog(0xcfe3f2, 120, 620);
+    this.fog = new THREE.Fog(this.def.colors.fog, this.def.space ? 300 : 120, this.def.space ? 1400 : 620);
     scene.fog = this.fog;
 
     // Licht
@@ -96,10 +101,13 @@ export class World {
     this.buildTerrain();
     this.sea = this.buildSea();
     this.buildDistantBergs();
-    this.buildFloes();
+    if (level === 1) this.buildFloes();
+    if (this.def.space) this.buildEarth();
+    this.buildReveal();
     this.buildCamp();
     this.buildPlaces();
     this.snow = this.buildSnowfall();
+    this.snow.visible = this.def.snowfall;
   }
 
   heightAt(x: number, z: number) { return sampleGrid(this.grid, x, z); }
@@ -115,8 +123,10 @@ export class World {
     const pos = new Float32Array(n * n * 3);
     const col = new Float32Array(n * n * 3);
     const uv = new Float32Array(n * n * 2);
-    const snowA = new THREE.Color(0xf7fbff), snowB = new THREE.Color(0xe3eef8), blue = new THREE.Color(0xb9d6ec);
-    const rock = new THREE.Color(0x707d8a), sand = new THREE.Color(0x9cb4c6);
+    const C = this.def.colors;
+    const snowA = new THREE.Color(C.ground), snowB = new THREE.Color(C.groundAlt);
+    const blue = new THREE.Color(this.level === 1 ? 0xb9d6ec : C.groundAlt);
+    const rock = new THREE.Color(C.groundSteep), sand = new THREE.Color(this.level === 1 ? 0x9cb4c6 : C.groundAlt);
     const tmp = new THREE.Color();
     const H = (ix: number, iz: number) => heights[Math.min(res, Math.max(0, iz)) * n + Math.min(res, Math.max(0, ix))];
     for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) {
@@ -162,9 +172,11 @@ export class World {
     geo.rotateX(-Math.PI / 2);
     const normal = noiseNormalMap(256, [[8, 1], [16, 0.5], [32, 0.25]], 6, 77);
     normal.repeat.set(140, 140);
+    const C = this.def.colors;
+    const water = C.seaOpacity < 1;
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x1d4e75, roughness: 0.06, metalness: 0.15, normalMap: normal, normalScale: new THREE.Vector2(0.35, 0.35),
-      transparent: true, opacity: 0.95, envMapIntensity: 1.4,
+      color: C.sea, roughness: C.seaRough, metalness: water ? 0.15 : 0, normalMap: normal, normalScale: new THREE.Vector2(0.35, 0.35),
+      transparent: water, opacity: C.seaOpacity, envMapIntensity: water ? 1.4 : 0.3,
     });
     const sea = new THREE.Mesh(geo, mat);
     sea.position.y = -0.05;
@@ -175,13 +187,17 @@ export class World {
 
   private buildDistantBergs() {
     const rnd = mulberry(this.seed ^ 0x5eed);
-    const snow = new THREE.MeshStandardMaterial({ color: 0xe6f1fa, roughness: 0.7, normalMap: SNOW_NORMAL(), normalScale: new THREE.Vector2(0.3, 0.3) });
-    const ice = new THREE.MeshStandardMaterial({ color: 0xbcdcf1, roughness: 0.3 });
+    const C = this.def.colors;
+    const snow = new THREE.MeshStandardMaterial({ color: C.distant, roughness: 0.7, normalMap: SNOW_NORMAL(), normalScale: new THREE.Vector2(0.3, 0.3) });
+    const ice = new THREE.MeshStandardMaterial({ color: this.level === 1 ? 0xbcdcf1 : C.groundSteep, roughness: this.level === 1 ? 0.3 : 0.9 });
+    // Formen: Alpen hoch und spitz, Wüste flache Dünen, Mond niedrige Kraterwälle
+    const hMul = this.level === 2 ? 1.8 : this.level === 3 ? 0.35 : this.level === 4 ? 0.3 : 1;
+    const wMul = this.level === 3 ? 2.2 : this.level === 4 ? 2.5 : 1;
     for (let i = 0; i < 18; i++) {
       const ang = (i / 18) * Math.PI * 2 + rnd() * 0.3;
       const dist = 330 + rnd() * 220;
-      const h = 35 + rnd() * 70;
-      const w = 30 + rnd() * 45;
+      const h = (35 + rnd() * 70) * hMul;
+      const w = (30 + rnd() * 45) * wMul;
       const geo = displace(new THREE.IcosahedronGeometry(1, 4), rnd, 0.18, 2.2);
       const m = new THREE.Mesh(geo, rnd() > 0.4 ? snow : ice);
       m.scale.set(w, h, w * (0.7 + rnd() * 0.5));
@@ -272,7 +288,7 @@ export class World {
       const needle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.35, 0.02), new THREE.MeshStandardMaterial({ color: 0xd62828 })); needle.position.set(1.0, 2.0, -0.93); needle.rotation.z = -0.6; g.add(needle);
       const pile = new THREE.Mesh(new THREE.SphereGeometry(1.0, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), white); pile.scale.set(1, 0.6, 1); pile.position.set(-0.3, 0.25, 0.1); g.add(pile);
       const booth = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.1, 0.8), wood); booth.position.set(-2.2, 0.55, -0.3); g.add(booth);
-      const sg = sign('❄ SCHNEE-ANKAUF', 3.2); sg.position.set(-0.6, 2.6, -1.2); g.add(sg);
+      const sg = sign('💰 ANKAUF', 3.2); sg.position.set(-0.6, 2.6, -1.2); g.add(sg);
       const pole1 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.7, 8), darkWood); pole1.position.set(-2.1, 1.35, -1.25); g.add(pole1);
       const pole2 = pole1.clone(); pole2.position.x = 0.9; g.add(pole2);
       add(g);
@@ -310,7 +326,7 @@ export class World {
       const winMat = new THREE.MeshStandardMaterial({ color: 0x9fd8ff, emissive: 0x6fc4ff, emissiveIntensity: 0.9 });
       for (let i = 0; i < 4; i++) { const w = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.7), winMat); w.position.set(-2.9 + i * 1.4, 2.3, 2.31); b.add(w); }
       const bolt = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), new THREE.MeshBasicMaterial({ map: boltTexture(), transparent: true })); bolt.position.set(-0.8, 2.6, 2.32); b.add(bolt);
-      const sb = sign('⚡ SCHNEEKRAFTWERK', 3.6); sb.position.set(-0.8, 4.3, 2.4); b.add(sb);
+      const sb = sign('⚡ KRAFTWERK', 3.6); sb.position.set(-0.8, 4.3, 2.4); b.add(sb);
       const hopper = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 0.5, 1.2, 4), new THREE.MeshStandardMaterial({ color: 0x6d737c, metalness: 0.6, roughness: 0.4 })); hopper.position.set(1.4, 1.2, 2.6); hopper.rotation.y = Math.PI / 4; b.add(hopper);
       add(b);
       b.updateMatrixWorld(true);
@@ -527,6 +543,63 @@ export class World {
 
   /* ---------------- Zeit & Animation ---------------- */
 
+  private skyCols = { nightTop: new THREE.Color(), dayTop: new THREE.Color(), nightHor: new THREE.Color(), dayHor: new THREE.Color(), duskHor: new THREE.Color() };
+  private earth: THREE.Mesh | null = null;
+  private revealGlow: THREE.PointLight | null = null;
+
+  private portal: THREE.Group | null = null;
+
+  /** Leuchtendes Portal im Lager: erscheint, wenn das Level geschafft ist. */
+  setPortal(on: boolean) {
+    if (on && !this.portal) {
+      const S = CONFIG.world.spawn;
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.8, 0.22, 16, 48), new THREE.MeshStandardMaterial({ color: 0xb48bff, emissive: 0x9a6bff, emissiveIntensity: 2, roughness: 0.3 }));
+      ring.position.y = 2.1;
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(1.65, 48), new THREE.MeshBasicMaterial({ color: 0xd9c6ff, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
+      disc.position.y = 2.1; disc.name = 'disc';
+      const light = new THREE.PointLight(0xb48bff, 5, 12, 2); light.position.y = 2.1;
+      g.add(ring, disc, light);
+      g.position.set(S.x, this.heightAt(S.x, S.z - 3), S.z - 3);
+      g.rotation.y = Math.atan2(CONFIG.world.bergCenter.x - S.x, CONFIG.world.bergCenter.z - S.z);
+      g.name = 'portal';
+      this.group.add(g);
+      this.portal = g;
+    }
+    if (this.portal) this.portal.visible = on;
+  }
+
+  /** Die Erde am Mondhimmel. */
+  private buildEarth() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 128;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#1f5fbf'; g.fillRect(0, 0, 256, 128);
+    const rnd = mulberry(this.seed ^ 0xea27);
+    g.fillStyle = '#3d9a4a';
+    for (let i = 0; i < 26; i++) { g.beginPath(); g.ellipse(rnd() * 256, 20 + rnd() * 88, 8 + rnd() * 26, 5 + rnd() * 16, rnd() * 3, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = 'rgba(255,255,255,0.8)';
+    for (let i = 0; i < 30; i++) { g.beginPath(); g.ellipse(rnd() * 256, rnd() * 128, 6 + rnd() * 22, 2 + rnd() * 5, rnd() * 3, 0, Math.PI * 2); g.fill(); }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const earth = new THREE.Mesh(new THREE.SphereGeometry(70, 48, 32), new THREE.MeshBasicMaterial({ map: tex, fog: false }));
+    earth.position.set(-380, 420, -620);
+    this.group.add(earth);
+    this.earth = earth;
+  }
+
+  /** Was im Abbaufeld steckt: wird sichtbar, sobald das Material weg ist. */
+  private buildReveal() {
+    const bc = CONFIG.world.bergCenter;
+    const g = buildRevealModel(this.level);
+    g.position.set(bc.x, this.heightAt(bc.x, bc.z), bc.z);
+    // Modelle schauen nach −z → Richtung Lager drehen
+    g.rotation.y = Math.atan2(CONFIG.world.spawn.x - bc.x, CONFIG.world.spawn.z - bc.z) + Math.PI;
+    this.group.add(g);
+    const light = g.getObjectByName('revealLight') as THREE.PointLight | undefined;
+    if (light) this.revealGlow = light;
+  }
+
   readonly sunDir = new THREE.Vector3();
   /** 0 = Nacht, 1 = voller Tag */
   dayness = 1;
@@ -540,30 +613,36 @@ export class World {
     const dusk = Math.max(0, 1 - Math.abs(elev) / 0.3) * (elev > -0.2 ? 1 : 0);
 
     const u = this.skyMat.uniforms;
-    const nightTop = new THREE.Color(0x07122a), dayTop = new THREE.Color(0x3b7fc4);
-    const nightHor = new THREE.Color(0x1a2b4a), dayHor = new THREE.Color(0xcfe6f7), duskHor = new THREE.Color(0xffa36b);
-    (u.uTop.value as THREE.Color).copy(nightTop).lerp(dayTop, day);
-    (u.uHorizon.value as THREE.Color).copy(nightHor).lerp(dayHor, day).lerp(duskHor, dusk * 0.55);
+    const C = this.def.colors, space = this.def.space;
+    const k = this.skyCols;
+    k.nightTop.setHex(C.nightTop); k.dayTop.setHex(C.skyTop); k.nightHor.setHex(C.nightHorizon); k.dayHor.setHex(C.skyHorizon);
+    k.duskHor.setHex(this.level === 3 ? 0xff8a3d : 0xffa36b);
+    (u.uTop.value as THREE.Color).copy(k.nightTop).lerp(k.dayTop, day);
+    (u.uHorizon.value as THREE.Color).copy(k.nightHor).lerp(k.dayHor, day).lerp(k.duskHor, space ? 0 : dusk * 0.55);
     (u.uSunDir.value as THREE.Vector3).copy(this.sunDir);
-    (u.uSunColor.value as THREE.Color).setRGB(1, 0.85 + day * 0.15, 0.7 + day * 0.3).multiplyScalar(elev > -0.05 ? 1 : 0);
-    u.uStars.value = 1 - day;
-    this.fog.color.copy(u.uHorizon.value as THREE.Color);
+    (u.uSunColor.value as THREE.Color).setRGB(1, 0.85 + day * 0.15, 0.7 + day * 0.3).multiplyScalar(elev > -0.05 || space ? 1 : 0);
+    u.uStars.value = space ? 1 : 1 - day;
+    this.fog.color.copy(space ? k.nightTop.setHex(C.fog) : (u.uHorizon.value as THREE.Color));
 
     // Mond leuchtet nachts schwach weiter
     const lightDir = elev > -0.05 ? this.sunDir : new THREE.Vector3(-this.sunDir.x, -this.sunDir.y, this.sunDir.z);
     this.sun.position.copy(focus).addScaledVector(lightDir, 150);
     this.sun.target.position.copy(focus);
-    this.sun.intensity = elev > -0.05 ? 0.4 + day * 2.0 : 0.35;
+    // Mond: keine Atmosphäre → immer hartes Sonnenlicht, dunkle Schatten
+    this.sun.intensity = space ? 2.6 : elev > -0.05 ? 0.4 + day * 2.0 : 0.35;
     this.sun.color.setRGB(1, 0.86 + day * 0.14, 0.72 + day * 0.28).lerp(new THREE.Color(0x9bb8ff), elev > -0.05 ? 0 : 1);
-    this.hemi.intensity = 0.2 + day * 0.45;
-    this.scene.environmentIntensity = 0.35 + day * 0.65;
+    this.hemi.intensity = space ? 0.25 : 0.2 + day * 0.45;
+    this.scene.environmentIntensity = space ? 0.3 : 0.35 + day * 0.65;
+    if (this.earth) this.earth.rotation.y += dt * 0.02;
+    if (this.portal?.visible) { this.portal.rotation.y += dt * 0.6; const d = this.portal.getObjectByName('disc') as THREE.Mesh; (d.material as THREE.MeshBasicMaterial).opacity = 0.35 + Math.sin(time * 3) * 0.15; }
+    if (this.revealGlow) this.revealGlow.intensity = 6 + Math.sin(time * 2) * 2;
 
     // Meer & Eisschollen
     for (const f of this.floes) {
       f.mesh.position.y = f.baseY + Math.sin(time * 0.6 + f.phase) * 0.12;
       f.mesh.rotation.z = Math.sin(time * 0.4 + f.phase) * 0.03;
     }
-    (this.sea.material as THREE.MeshPhongMaterial).color.setHex(0x2a5d86).multiplyScalar(0.35 + day * 0.65);
+    (this.sea.material as THREE.MeshStandardMaterial).color.setHex(this.level === 1 ? 0x2a5d86 : this.def.colors.sea).multiplyScalar(space ? 1 : 0.35 + day * 0.65);
 
     if (this.fire) {
       const flick = 0.75 + Math.sin(time * 13) * 0.12 + Math.sin(time * 7.3) * 0.13;

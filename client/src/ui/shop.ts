@@ -1,6 +1,7 @@
 /** Der Laden: Werkzeuge, Ausrüstung und Industrie kaufen. */
 import { CONFIG } from '../../../shared/config';
 import { owns, backpackCap, batteryCap } from '../../../shared/economy';
+import { levelDef } from '../../../shared/levels';
 import type { BuyMsg } from '../../../shared/protocol';
 import type { Game } from '../game/game';
 import { h, mount } from './dom';
@@ -49,7 +50,7 @@ export class Shop {
 
   refresh() {
     const g = this.game;
-    const sig = [this.tab, Math.floor(g.money), g.myTools, g.myBackpack, g.plantBuilt, g.battery, g.machines.size].join('|');
+    const sig = [this.tab, g.level, Math.floor(g.money), g.myTools, g.myBackpack, g.plantBuilt, g.battery, g.machines.size].join('|');
     if (sig === this.sig) return;
     this.sig = sig;
     this.moneyEl.textContent = `💰 ${fmt(g.money)} $ in der Teamkasse`;
@@ -76,12 +77,12 @@ export class Shop {
       CONFIG.economy.backpacks.forEach((b, i) => {
         if (i === 0) return;
         const state = i <= g.myBackpack ? 'owned' : i === g.myBackpack + 1 ? 'buy' : 'locked';
-        items.push(card('🎒', b.name, `Trägt ${fmt(b.cap)} kg Schnee (jetzt: ${fmt(backpackCap(g.myBackpack))} kg).`, '', b.price, state,
+        items.push(card('🎒', b.name, `Trägt ${fmt(b.cap)} kg ${levelDef(g.level).resource} (jetzt: ${fmt(backpackCap(g.myBackpack))} kg).`, '', b.price, state,
           state === 'owned' ? 'Hast du' : state === 'locked' ? 'Zuerst vorherige Stufe' : 'Kaufen', () => this.onBuy({ kind: 'backpack', index: i }), `buy-backpack-${i}`));
       });
     } else {
       const I = CONFIG.industry;
-      items.push(card('🏭', 'Schneekraftwerk', `Verwandelt Schnee in Strom: 1 kg → ${I.kwhPerKg} kWh. Steht neben dem Lager.`, '', I.plantPrice,
+      items.push(card('🏭', 'Kraftwerk', `Verwandelt ${levelDef(g.level).resource} in Strom: 1 kg → ${levelDef(g.level).kwhPerKg} kWh. Steht neben dem Lager.`, '', I.plantPrice,
         g.plantBuilt ? 'owned' : 'buy', g.plantBuilt ? 'Gebaut' : 'Bauen', () => this.onBuy({ kind: 'plant', index: 0 }), 'buy-plant'));
       I.batteries.forEach((b, i) => {
         if (i === 0) return;

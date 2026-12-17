@@ -1,6 +1,7 @@
 /** Gemeinsame Regeln der Wirtschaft (Server prüft, Client zeigt an). */
 import { CONFIG } from './config';
 import { raycastIce, IceHit } from './ice';
+import { levelDef } from './levels';
 
 export const NO_TOOL = 255;
 
@@ -19,10 +20,13 @@ export function sunFactor(timeOfDay: number) {
   return t * t * (3 - 2 * t);
 }
 
-/** Effektive Schmelzleistung eines Werkzeugs zur Tageszeit. */
-export function toolRate(i: number, timeOfDay: number) {
+/** Effektive Abbauleistung eines Werkzeugs (Tageszeit und Härte des Level-Materials). */
+export function toolRate(i: number, timeOfDay: number, level = 1) {
   const t = CONFIG.tools[i] as { rate: number; dayOnly?: boolean };
-  return t.dayOnly ? t.rate * sunFactor(timeOfDay) : t.rate;
+  const soft = levelDef(level).softness;
+  // Auf dem Mond scheint die Sonne immer (keine Atmosphäre)
+  const sun = levelDef(level).space ? 1 : sunFactor(timeOfDay);
+  return (t.dayOnly ? t.rate * sun : t.rate) * soft;
 }
 
 export function backpackCap(level: number) {

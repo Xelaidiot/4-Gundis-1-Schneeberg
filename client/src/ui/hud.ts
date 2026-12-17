@@ -1,5 +1,6 @@
 /** HUD im Spiel: Fadenkreuz, Infos, Spielerliste, Hotbar, Debug, Emote-Rad. */
 import { owns, backpackCap, batteryCap } from '../../../shared/economy';
+import { levelDef } from '../../../shared/levels';
 import { CONFIG } from '../../../shared/config';
 import { EMOTES } from '../../../shared/protocol';
 import { colorHex } from '../game/avatar';
@@ -15,6 +16,8 @@ export class Hud {
   private clock: HTMLElement;
   private worldPill: HTMLElement;
   private progText: HTMLElement;
+  private progName: HTMLElement = h('span');
+  private progGoal: HTMLElement = h('div', { class: 'prog-goal' });
   private moneyEl: HTMLElement;
   private snowEl: HTMLElement;
   private snowBar: HTMLElement;
@@ -70,8 +73,8 @@ export class Hud {
       this.prompt,
       h('div', { class: 'hud-tr' }, this.plist),
       h('div', { class: 'hud-progress' },
-        h('div', { class: 'prog-label' }, '❄️ Scheeberg geschmolzen: ', this.progText),
-        h('div', { class: 'prog-track' }, this.progBar)),
+        h('div', { class: 'prog-label' }, this.progName, this.progText),
+        h('div', { class: 'prog-track' }, this.progBar, this.progGoal)),
       this.toolName, this.hint, this.hotbar, this.debug, this.clickToPlay,
     ));
     this.root.classList.add('passthrough');
@@ -176,9 +179,11 @@ export class Hud {
       : this.promptText;
     setDisplay(this.prompt, !!pt);
     if (pt) setText(this.prompt, pt);
+    const lv = levelDef(g.level);
+    setText(this.progName, g.levelComplete ? `${lv.resourceIcon} Level ${g.level} · ${lv.name}: ` : `${lv.resourceIcon} Level ${g.level} · ${lv.name} abgebaut: `);
     const pct = this.game.melted * 100;
-    setText(this.progText, `${pct < 10 ? pct.toFixed(2) : pct.toFixed(1)} %`);
-    setWidth(this.progBar, Math.min(100, pct));
+    setText(this.progText, g.levelComplete ? '✔ geschafft!' : `${pct < 10 ? pct.toFixed(2) : pct.toFixed(1)} % / ${Math.round(lv.goal * 100)} %`);
+    setWidth(this.progBar, Math.min(100, (pct / (lv.goal * 100)) * 100));
     this.chat.update();
     const dbg = this.showDebug || this.showFps;
     setDisplay(this.debug, dbg);

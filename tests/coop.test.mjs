@@ -364,6 +364,34 @@ async function main() {
   const ids = await host.evaluate(() => [...window.__scheeberg.game.players.keys()].sort());
   check(ids.length === 3 && ids.includes(truth[1].id) && ids.includes(id3), 'Dieselben Spieler-IDs nach Neustart');
 
+  console.log('\n8b) Level geschafft → Portal → Level 2 für alle');
+  await host.evaluate(() => window.__scheeberg.net.send('debug', { cmd: 'complete' }));
+  const done = await Promise.all([0, 1, 2].map((i) => waitFor(pages[i], () => window.__scheeberg.game.levelComplete && !!document.querySelector('[data-test=level-banner]'), null, 30000, 'complete')));
+  check(done.every(Boolean), 'Alle sehen „Level 1 geschafft“');
+  // Nicht-Host kann das Level nicht wechseln
+  await pages[1].evaluate(() => window.__scheeberg.net.send('nextLevel', {}));
+  await sleep(1500);
+  check(await host.evaluate(() => window.__scheeberg.game.level) === 1, 'Nur der Host kann das nächste Level starten');
+  await host.evaluate(() => {
+    const g = window.__scheeberg.game;
+    window.__scheeberg.net.send('debug', { cmd: 'tp', x: 0, z: 60.5 });
+    g.local.spawn(0, g.world.heightAt(0, 60.5), 60.5, 0);
+  });
+  await sleep(2000);
+  await host.evaluate(() => window.__scheeberg.net.send('nextLevel', {}));
+  const lv2 = await Promise.all([0, 1, 2].map((i) => waitFor(pages[i], () => window.__scheeberg.game.level === 2 && !window.__scheeberg.game.levelComplete && window.__scheeberg.game.ice.ready && window.__scheeberg.game.world.level === 2, null, 60000, 'level2')));
+  check(lv2.every(Boolean), 'Alle sind in Level 2 (Felsberg)');
+  await sleep(2000);
+  const h2 = await Promise.all([0, 1, 2].map((i) => pages[i].evaluate(ICE_HASH)));
+  check(h2.every((x) => x === h2[0]) && h2[0] !== hashAfter[0], 'Alle sehen denselben neuen Berg');
+  const keptTools = await Promise.all([0, 1, 2].map((i) => pages[i].evaluate(() => window.__scheeberg.game.myTools)));
+  check(keptTools.every((t) => t === 1), 'Werkzeuge bleiben beim Levelwechsel');
+  await stopServer();
+  await startServer();
+  const back = await Promise.all([0, 1, 2].map((i) => waitFor(pages[i], () => window.__scheeberg.net.status === 'online' && window.__scheeberg.game.level === 2 && window.__scheeberg.game.ice.ready, null, 60000, 'level after restart')));
+  check(back.every(Boolean), 'Level 2 bleibt nach Serverneustart erhalten');
+  await host.screenshot({ path: path.join(OUT, '5-level2.png') });
+
   console.log('\n9) „Meine Welten“ und Host entfernt Spieler 3');
   const mine = await pages[1].evaluate(async () => (await (await fetch(`/api/my-worlds?key=${localStorage.getItem('scheeberg.key')}`)).json()));
   check(mine.worlds.some((w) => w.code === code && !w.owned), 'Welt erscheint bei Spieler 2 unter „Meine Welten“');

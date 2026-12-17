@@ -10,6 +10,8 @@ export class LocalPlayer {
   readonly feet = new THREE.Vector3();
   readonly vel = new THREE.Vector3();
   yaw = 0;
+  /** Mond: geringere Schwerkraft */
+  gravityScale = 1;
   pitch = 0;
   grounded = false;
   anim: Anim = Anim.Idle;
@@ -78,7 +80,7 @@ export class LocalPlayer {
         sfx.jump();
       }
     }
-    this.vel.y -= P.gravity * dt;
+    this.vel.y -= P.gravity * this.gravityScale * dt;
     this.vel.y = Math.max(this.vel.y, -40);
 
     const wasGrounded = this.grounded;

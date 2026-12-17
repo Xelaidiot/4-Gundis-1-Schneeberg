@@ -22,7 +22,7 @@ export const CONFIG = {
 
   save: {
     /** Aktuelles Format der Speicherstände. Bei Änderungen erhöhen + Migration schreiben. */
-    formatVersion: 2,
+    formatVersion: 3,
     autosaveSeconds: 30,
     /** Alle so viele Minuten wird zusätzlich ein Backup angelegt. */
     backupEveryMinutes: 5,

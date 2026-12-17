@@ -14,13 +14,17 @@ export interface MeshJob {
   sub: Uint8Array; gx: number; gy: number; gz: number; sx: number; sy: number; sz: number;
   /** Zellbereich (global) */
   x0: number; y0: number; z0: number; x1: number; y1: number; z1: number;
+  /** Farben (linear): Deckschicht, Aussen, Kern – je 3 Werte; snowUp = Deckschicht nur auf flachen Flächen */
+  pal: number[];
+  snowUp: number;
 }
 export interface MeshResult { id: number; ci: number; pos: Float32Array; nor: Float32Array; col: Float32Array }
 
-const SNOW = [0.904, 0.939, 0.973], OUT = [0.397, 0.658, 0.846], CORE = [0.054, 0.235, 0.552];
 
 export function meshChunk(j: MeshJob): MeshResult {
   const { sub: d, gx, gy, gz, sx, sz } = j;
+  const SNOW = j.pal.slice(0, 3), OUT = j.pal.slice(3, 6), CORE = j.pal.slice(6, 9);
+  const snowFrom = j.snowUp;
   const SXs = 1, SZs = sx, SYs = sx * sz;
   const L = (x: number, y: number, z: number) => (x - gx) + sx * ((z - gz) + sz * (y - gy));
   const off = CORNERS.map(([x, y, z]) => x * SXs + y * SYs + z * SZs);
@@ -81,7 +85,7 @@ export function meshChunk(j: MeshJob): MeshResult {
             let r = (OUT[0] + (CORE[0] - OUT[0]) * depth * 0.85) * band;
             let g = (OUT[1] + (CORE[1] - OUT[1]) * depth * 0.85) * band;
             let bl = (OUT[2] + (CORE[2] - OUT[2]) * depth * 0.85) * band;
-            const snow = Math.min(1, Math.max(0, (ny - 0.45) / 0.3) * (1 - depth * 1.6));
+            const snow = Math.min(1, Math.max(0, (ny - snowFrom) / 0.3) * (1 - depth * 1.6));
             if (snow > 0) { r += (SNOW[0] - r) * snow; g += (SNOW[1] - g) * snow; bl += (SNOW[2] - bl) * snow; }
             col[n] = r; col[n + 1] = g; col[n + 2] = bl;
             n += 3;

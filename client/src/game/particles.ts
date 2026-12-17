@@ -58,6 +58,9 @@ export class Particles {
 
   get count() { return this.list.length; }
 
+  /** Farbe für die nächsten Dampf-/Krümel-Partikel (Level-Material), null = Standard */
+  tint: [number, number, number] | null = null;
+
   spawn(kind: PK, x: number, y: number, z: number, vx: number, vy: number, vz: number) {
     if (this.list.length >= MAX) this.list.shift();
     const p: P = { kind, x, y, z, vx, vy, vz, age: 0, life: 1, size: 0.1, grow: 0, r: 1, g: 1, b: 1, a: 1 };
@@ -68,6 +71,7 @@ export class Particles {
       case PK.Crumb: p.life = 1.0 + Math.random() * 0.6; p.size = 0.06 + Math.random() * 0.05; p.a = 1; p.r = 0.9; p.g = 0.97; p.b = 1; break;
       case PK.Spark: p.life = 0.5 + Math.random() * 0.4; p.size = 0.05; p.a = 1; p.r = 1; p.g = 1; p.b = 1; break;
     }
+    if (this.tint && (kind === PK.Steam || kind === PK.Crumb)) { p.r = this.tint[0]; p.g = this.tint[1]; p.b = this.tint[2]; if (kind === PK.Steam) p.a *= 1.4; }
     this.list.push(p);
   }
 

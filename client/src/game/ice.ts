@@ -7,6 +7,7 @@ import type { MeshJob, MeshResult } from './iceMesher';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { ICE, ICE_ORIGIN, ICE_SIZE, ISO, iceIndex, meltSphere, raycastIce, IceHit } from '../../../shared/ice';
 import type { Physics } from './physics';
+import { levelDef } from '../../../shared/levels';
 
 const C = ICE.chunk;
 const CX = Math.ceil((ICE.nx - 1) / C), CY = Math.ceil((ICE.ny - 1) / C), CZ = Math.ceil((ICE.nz - 1) / C);
@@ -34,6 +35,28 @@ export class IceField {
   /** Diffs, die vor dem vollständigen Eis ankamen. */
   private early: { i: Uint32Array; v: Uint8Array }[] = [];
   private loadSeq = 0;
+  /** Level des Felds (bestimmt die Farben). */
+  level = 1;
+  private pal: number[] = [];
+  private snowUp = 0.45;
+
+  setLevel(level: number) {
+    this.level = level;
+    const c = levelDef(level).colors;
+    const lin = (hex: number) => { const k = new THREE.Color(hex); return [k.r, k.g, k.b]; };
+    this.pal = [...lin(c.top), ...lin(c.outer), ...lin(c.core)];
+    // Deckschicht: Schnee auf Eis und Fels (Gipfel), Sand/Mond überall gleichmässiger
+    this.snowUp = level === 2 ? 0.7 : level === 3 ? 0.2 : level === 4 ? 0.3 : 0.45;
+    // Material: Eis glänzt, Fels/Sand/Mond matt
+    const m = this.material;
+    const ice = level === 1;
+    m.roughness = ice ? 0.32 : level === 3 ? 0.95 : 0.85;
+    m.clearcoat = ice ? 0.6 : 0;
+    m.emissiveIntensity = ice ? 0.32 : 0.04;
+    m.envMapIntensity = ice ? 1.25 : level === 4 ? 0.35 : 0.55;
+    m.needsUpdate = true;
+  }
+
   /** Wird für jeden Gitterpunkt aufgerufen, der gerade weggeschmolzen ist (für Tropfen/Dampf). */
   onMelted: ((x: number, y: number, z: number) => void) | null = null;
 
@@ -54,6 +77,8 @@ export class IceField {
   }
 
   get ready() { return !!this.data; }
+  /** Noch nicht fertig berechnete Chunks (für Ladeanzeige/Tests). */
+  get pendingJobs() { return this.inFlight.size + this.dirty.size; }
 
   /** Neue Physikwelt (nach Weltwechsel): alle Kollisionen neu anlegen. */
   setPhysics(p: Physics) {
@@ -159,7 +184,6 @@ export class IceField {
   /* ---------------- Oberfläche im Hintergrund berechnen ---------------- */
 
   private workers: Worker[] = [];
-  private busy: boolean[] = [];
   private jobSeq = 0;
   private inFlight = new Map<number, number>(); // Chunk → Job-ID
   /** Spielerposition: Kollision nur für nahe Chunks sofort bauen. */
@@ -172,27 +196,37 @@ export class IceField {
     const n = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
     for (let k = 0; k < n; k++) {
       const w = new Worker(new URL('./iceMeshWorker.ts', import.meta.url), { type: 'module' });
-      w.onmessage = (e: MessageEvent<MeshResult>) => { this.busy[k] = false; this.onMeshed(e.data); };
+      w.onmessage = (e: MessageEvent<MeshResult>) => this.onMeshed(e.data);
       this.workers.push(w);
-      this.busy.push(false);
     }
   }
 
-  /** Geänderte Chunks an freie Worker verteilen (Hauptthread macht nur den schnellen Vortest). */
+  private rr = 0;
+
+  /** Geänderte Chunks an die Worker verteilen – nahe zuerst, mehrere Aufträge pro Worker in der Warteschlange. */
   rebuild(budgetMs = 4) {
     this.reconcile();
     this.buildNearColliders();
     if (!this.data || this.dirty.size === 0) return;
     this.ensureWorkers();
     const start = performance.now();
-    for (const ci of this.dirty) {
-      if (this.inFlight.has(ci)) continue; // wartet auf laufenden Auftrag
-      const k = this.busy.indexOf(false);
-      if (k < 0) break;
+    const maxQueue = 48 * this.workers.length;
+    if (this.inFlight.size >= maxQueue) return;
+    // nach Entfernung sortieren (nur wenn viele warten)
+    const list = [...this.dirty].filter((ci) => !this.inFlight.has(ci));
+    if (list.length > 8) list.sort((a, b) => this.chunkDist(a) - this.chunkDist(b));
+    for (const ci of list) {
+      if (this.inFlight.size >= maxQueue) break;
       this.dirty.delete(ci);
-      this.dispatch(ci, k);
+      this.dispatch(ci, this.rr++ % this.workers.length);
       if (performance.now() - start > budgetMs) break;
     }
+  }
+
+  private chunkDist(ci: number) {
+    const cy = Math.floor(ci / (CX * CZ)), rem = ci - cy * CX * CZ, cz = Math.floor(rem / CX), cx = rem - cz * CX;
+    const s = C * ICE.voxel;
+    return Math.hypot(ICE_ORIGIN.x + (cx + 0.5) * s - this.focus.x, ICE_ORIGIN.y + (cy + 0.5) * s - this.focus.y, ICE_ORIGIN.z + (cz + 0.5) * s - this.focus.z);
   }
 
   private dispatch(ci: number, k: number) {
@@ -226,8 +260,8 @@ export class IceField {
     }
     const id = ++this.jobSeq;
     this.inFlight.set(ci, id);
-    this.busy[k] = true;
-    const job: MeshJob = { id, ci, sub, gx, gy, gz, sx, sy, sz, x0, y0, z0, x1, y1, z1 };
+    if (!this.pal.length) this.setLevel(this.level);
+    const job: MeshJob = { id, ci, sub, gx, gy, gz, sx, sy, sz, x0, y0, z0, x1, y1, z1, pal: this.pal, snowUp: this.snowUp };
     this.workers[k].postMessage(job, [sub.buffer]);
   }
 

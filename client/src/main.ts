@@ -15,6 +15,7 @@ import { Tutorial, tutorialDone, resetTutorial } from './ui/tutorial';
 import { owns, nearPlace, backpackCap } from '../../shared/economy';
 import type { FeedbackMsg } from '../../shared/protocol';
 import { STATUS_TEXT } from './game/machines';
+import { levelDef, LEVELS } from '../../shared/levels';
 import { desktop, initDesktop, parseInvite, setServerBase } from './env';
 import { Profile, Settings, loadProfile, saveProfile, loadSettings, saveSettings } from './storage';
 
@@ -209,13 +210,13 @@ class App {
   private wireNet() {
     this.net.on('room', (room) => {
       const w = this.net.welcome;
-      if (w && w.code === this.net.code) this.game.ensureWorld(w.seed);
+      if (w && w.code === this.net.code) this.game.ensureWorld(w.seed, w.level ?? 1);
       this.game.bindRoom(room, w && w.code === this.net.code ? w.you : '', null);
       this.stateReady = false;
       room.onStateChange.once(() => { this.stateReady = true; this.tryRoute(); });
     });
     this.net.on(MSG.WELCOME, (w: WelcomeMsg) => {
-      this.game.ensureWorld(w.seed);
+      this.game.ensureWorld(w.seed, w.level ?? 1);
       this.game.setMyId(w.you);
       // Spawn nur beim Betreten – nach einem Reconnect bleibt die eigene Position
       if (this.screen === 'connecting') this.game.local?.spawn(w.spawn.x, w.spawn.y, w.spawn.z, w.spawn.yaw);
@@ -277,6 +278,7 @@ class App {
       if (this.screen === 'lobby' && phase === 'playing') this.showPlay();
     };
     this.game.onPlace = (m) => this.net.send(MSG.PLACE, m);
+    this.game.onLevelEvent = (m) => this.levelBanner(m.kind, m.level);
     this.game.onEconomy = () => this.shop?.refresh();
     this.game.onWater = () => toast('Brrr! Viel zu kalt zum Baden – zurück ins Lager.', 'warm');
     this.game.input.onLockChange = (locked) => {
@@ -345,17 +347,24 @@ class App {
     let text = '';
     let action: (() => void) | null = null;
     let alt: (() => void) | null = null;
-    if (nearPlace(x, z, P.shop)) {
+    const lv = levelDef(g.level);
+    const S = CONFIG.world.spawn;
+    if (g.levelComplete && g.level < LEVELS.length && nearPlace(x, z, { x: S.x, z: S.z - 3 }, 4)) {
+      const next = levelDef(g.level + 1);
+      const me = g.players.get(g.myId);
+      if (me?.isHost) { text = `[E] 🌀 Level ${g.level + 1} starten: ${next.name}`; action = () => this.net.send(MSG.NEXT_LEVEL, {}); }
+      else text = `🌀 Portal zu Level ${g.level + 1}: ${next.name} – der Host startet es`;
+    } else if (nearPlace(x, z, P.shop)) {
       text = '[E] Laden öffnen';
       action = () => this.openShop();
     } else if (nearPlace(x, z, P.sell)) {
       const kg = Math.floor(g.mySnow);
-      text = kg > 0 ? `[E] ${kg.toLocaleString('de-CH')} kg Schnee verkaufen (+${Math.round(kg * CONFIG.economy.snowPrice).toLocaleString('de-CH')} $)` : '❄ Schnee-Ankauf – schmilz Eis am Scheeberg, dann hier verkaufen';
+      text = kg > 0 ? `[E] ${kg.toLocaleString('de-CH')} kg ${lv.resource} verkaufen (+${Math.round(kg * lv.price).toLocaleString('de-CH')} $)` : `💰 Ankauf: ${lv.price} $ pro kg ${lv.resource} – bau ${lv.material} ab und bring es her`;
       action = () => this.net.send(MSG.SELL, {});
     } else if (nearPlace(x, z, P.plant, CONFIG.economy.interactRange + 2)) {
       if (g.plantBuilt) {
         const kg = Math.floor(g.mySnow);
-        text = kg > 0 ? `[E] ${kg.toLocaleString('de-CH')} kg Schnee einspeisen (→ ⚡ Strom)` : '⚡ Schneekraftwerk – bring Schnee für Strom';
+        text = kg > 0 ? `[E] ${kg.toLocaleString('de-CH')} kg ${lv.resource} einspeisen (→ ${Math.round(kg * lv.kwhPerKg).toLocaleString('de-CH')} kWh)` : `⚡ Kraftwerk – bring ${lv.resource} für Strom`;
         action = () => this.net.send(MSG.DEPOSIT, {});
       } else {
         text = `🏗️ Baustelle – Kraftwerk im Laden bauen (${CONFIG.industry.plantPrice.toLocaleString('de-CH')} $)`;
@@ -368,12 +377,27 @@ class App {
         action = () => this.net.send(MSG.MACHINE, { id: m.id, action: 'toggle' });
         alt = () => this.net.send(MSG.MACHINE, { id: m.id, action: 'remove' });
       } else if (g.mySnow >= backpackCap(g.myBackpack) - 0.5 && g.myTools) {
-        text = '🎒 Rucksack voll! Zum ❄ Schnee-Ankauf oder ins ⚡ Kraftwerk bringen.';
+        text = '🎒 Rucksack voll! Zum 💰 Ankauf oder ins ⚡ Kraftwerk bringen.';
       }
     }
     hud.promptText = text;
     if (pressE && action) action();
     if (pressX && alt) alt();
+  }
+
+  private banner: HTMLElement | null = null;
+  /** Grosses Banner bei Level geschafft / neues Level. */
+  private levelBanner(kind: 'complete' | 'start', level: number) {
+    this.banner?.remove();
+    const d = levelDef(level);
+    const last = level >= LEVELS.length;
+    const title = kind === 'complete' ? (last ? '🏆 Ihr habt das Spiel durchgespielt!' : `🎉 Level ${level} geschafft!`) : `${d.subtitle}`;
+    const sub = kind === 'complete'
+      ? `${d.reveal}${last ? '' : ' Geht zum 🌀 Portal im Lager – der Host startet das nächste Level.'}`
+      : `${d.name} – baut ${d.material} ab. ${d.material} ist ${level > 1 ? 'härter als alles davor' : 'zum Glück weich'}. Ankauf: ${d.price} $/kg.${d.regrowPerSecond > 0 ? ' Achtung: Das Gestein wächst nach!' : ''}${d.gravity < 1 ? ' Geringe Schwerkraft!' : ''}`;
+    this.banner = mount(h('div', { class: 'level-banner', 'data-test': 'level-banner' }, h('h1', null, title), h('p', null, sub)));
+    const b = this.banner;
+    setTimeout(() => { b.classList.add('out'); setTimeout(() => b.remove(), 800); }, kind === 'complete' && last ? 15000 : 8000);
   }
 
   private wireKeys() {

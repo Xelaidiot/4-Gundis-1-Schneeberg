@@ -1,7 +1,7 @@
 {
   "name": "scheeberg-desktop",
   "productName": "4 Gundis 1 Scheeberg",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "4 Gundis 1 Scheeberg – Koop-Eisschmelz-Spiel",
   "author": "Gundis",
   "main": "main.cjs",

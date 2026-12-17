@@ -53,6 +53,9 @@ export class WorldState extends Schema {
   @type('float32') timeScale = 1;
   /** Geschmolzener Anteil des Scheebergs (0–1). */
   @type('float32') melted = 0;
+  /** Aktuelles Level (1–4) */
+  @type('uint8') level = 1;
+  @type('boolean') levelComplete = false;
   /** Teamkasse ($). */
   @type('float64') money = 0;
   @type('boolean') plantBuilt = false;

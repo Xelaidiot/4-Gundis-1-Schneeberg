@@ -5,11 +5,12 @@ import {
   isValidKey,
 } from '../shared/protocol';
 import { buildHeightGrid, sampleGrid } from '../shared/terrain';
-import { ICE_SIZE, generateIce, iceSum, meltSphere, raycastIce, sampleIce as sampleIceAt } from '../shared/ice';
+import { ICE_SIZE, generateField, iceSum, meltSphere, raycastIce, sampleIce as sampleIceAt } from '../shared/ice';
 import { deflateRawSync } from 'node:zlib';
 import { owns, firstTool, toolRate, backpackCap, batteryCap, nearPlace, machineTarget, MACHINE_HEAD } from '../shared/economy';
 import { MachineState } from './state';
-import type { BuyMsg, PlaceMsg, MachineMsg, FeedbackMsg } from '../shared/protocol';
+import { LEVELS, levelDef } from '../shared/levels';
+import type { BuyMsg, PlaceMsg, MachineMsg, FeedbackMsg, TeleportMsg, LevelEventMsg } from '../shared/protocol';
 import { PlayerState, WorldState } from './state';
 import type { Store } from './db';
 import type { WorldSave } from './saveFormat';
@@ -69,7 +70,8 @@ export class WorldRoom extends Room<WorldState> {
     this.code = options.code;
     this.ownerKey = loaded.row.owner_key;
     this.save = loaded.save;
-    this.grid = buildHeightGrid(this.save.json.seed);
+    this.save.json.level ??= 1;
+    this.grid = buildHeightGrid(this.save.json.seed, this.save.json.level);
     this.loadIce();
     activeRooms.set(this.code, this);
 
@@ -81,6 +83,8 @@ export class WorldRoom extends Room<WorldState> {
     st.timeOfDay = this.save.json.timeOfDay;
     st.melted = this.meltedFraction();
     const j = this.save.json;
+    st.level = j.level ?? 1;
+    st.levelComplete = !!j.levelComplete;
     st.money = j.money ?? CONFIG.economy.startMoney;
     st.power = j.power ?? 0;
     st.plantBuilt = !!j.plantBuilt;
@@ -170,6 +174,7 @@ export class WorldRoom extends Room<WorldState> {
     this.recomputeHost();
 
     const welcome: WelcomeMsg = {
+      level: this.state.level,
       you: id,
       code: this.code,
       worldName: this.state.worldName,
@@ -179,7 +184,7 @@ export class WorldRoom extends Room<WorldState> {
       debug: debugMode,
     };
     client.send(MSG.WELCOME, welcome);
-    client.send(MSG.ICE_FULL, { data: deflateRawSync(this.ice, { level: 6 }) });
+    client.send(MSG.ICE_FULL, { data: deflateRawSync(this.ice, { level: 6 }), level: this.state.level });
     this.systemChat(`${p.name} ist da.`);
     this.markDirty();
     console.log(`[room ${this.code}] + ${p.name} (${this.clients.length} online)`);
@@ -334,6 +339,12 @@ export class WorldRoom extends Room<WorldState> {
     this.onMessage(MSG.MACHINE, (client: Client<ClientData>, m: MachineMsg) => this.handleMachine(client, m));
     this.onMessage(MSG.SELL, (client: Client<ClientData>) => this.handleSell(client));
     this.onMessage(MSG.DEPOSIT, (client: Client<ClientData>) => this.handleDeposit(client));
+    this.onMessage(MSG.NEXT_LEVEL, (client: Client<ClientData>) => {
+      const p = this.playerOf(client);
+      if (!p?.isHost) return this.feedback(client, false, 'Nur der Host kann das nächste Level starten.');
+      if (!nearPlace(p.x, p.z, CONFIG.world.spawn, 8)) return this.feedback(client, false, 'Geh zum Portal im Lager.');
+      this.nextLevel();
+    });
 
     this.onMessage(MSG.PING, (client: Client<ClientData>, m: { t: number; rtt?: number }) => {
       const p = this.playerOf(client);
@@ -344,6 +355,8 @@ export class WorldRoom extends Room<WorldState> {
     this.onMessage(MSG.DEBUG, (client: Client<ClientData>, m: { cmd: string; amount?: number; x?: number; z?: number }) => {
       const p = this.playerOf(client);
       if (!debugMode || !p) return;
+      if (m?.cmd === 'complete') this.completeLevel();
+      if (m?.cmd === 'next' && this.state.levelComplete) this.nextLevel();
       if (m?.cmd === 'money') { this.state.money += clamp(Number(m.amount) || 0, 0, 1e7); this.systemChat(`[Debug] +${m.amount} $`); }
       if (m?.cmd === 'tp' && Number.isFinite(m.x) && Number.isFinite(m.z)) {
         p.x = clamp(m.x!, -150, 150); p.z = clamp(m.z!, -150, 150); p.y = sampleGrid(this.grid, p.x, p.z);
@@ -400,11 +413,119 @@ export class WorldRoom extends Room<WorldState> {
       this.iceTotal = j.iceTotal;
     } else {
       const t = Date.now();
-      this.ice = generateIce(j.seed);
-      this.iceTotal = j.iceTotal = iceSum(this.ice);
-      console.log(`[room ${this.code}] Scheeberg erzeugt (${Date.now() - t} ms)`);
+      this.ice = j.levelComplete ? new Uint8Array(ICE_SIZE) : generateField(j.seed, j.level ?? 1);
+      this.iceTotal = j.iceTotal = j.levelComplete ? 1 : iceSum(this.ice);
+      console.log(`[room ${this.code}] Level ${j.level ?? 1} erzeugt (${Date.now() - t} ms)`);
     }
     this.iceNow = iceSum(this.ice);
+    // Boss-Level: Originalform merken, damit das Gestein nachwachsen kann
+    this.orig = levelDef(j.level ?? 1).regrowPerSecond > 0 && !j.levelComplete ? generateField(j.seed, j.level ?? 1) : null;
+    this.regrowList = [];
+    this.regrowSet.clear();
+    if (this.orig) for (let i = 0; i < this.ice.length; i++) if (this.ice[i] < this.orig[i]) this.trackRegrow(i);
+  }
+
+  /* ---------------- Level ---------------- */
+
+  private orig: Uint8Array | null = null;
+  private regrowList: number[] = [];
+  private regrowSet = new Set<number>();
+  private regrowAcc = 0;
+
+  private trackRegrow(i: number) {
+    if (!this.orig || this.regrowSet.has(i)) return;
+    this.regrowSet.add(i);
+    this.regrowList.push(i);
+  }
+
+  /** Boss: das Mondgestein wächst langsam wieder zu. */
+  private tickRegrow(dt: number) {
+    const def = levelDef(this.state.level);
+    if (!this.orig || this.state.levelComplete || def.regrowPerSecond <= 0 || this.clients.length === 0) return;
+    this.regrowAcc += def.regrowPerSecond * dt;
+    const per = 12;
+    while (this.regrowAcc >= per && this.regrowList.length) {
+      this.regrowAcc -= per;
+      const k = Math.floor(Math.random() * this.regrowList.length);
+      const i = this.regrowList[k];
+      const add = Math.min(per, this.orig[i] - this.ice[i]);
+      if (add > 0) {
+        this.ice[i] += add;
+        this.iceNow += add;
+        this.iceChanges.set(i, this.ice[i]);
+      }
+      if (this.ice[i] >= this.orig[i]) {
+        this.regrowList[k] = this.regrowList[this.regrowList.length - 1];
+        this.regrowList.pop();
+        this.regrowSet.delete(i);
+      }
+    }
+    if (!this.regrowList.length) this.regrowAcc = 0;
+  }
+
+  /** Ziel erreicht: Rest auflösen, Enthüllung zeigen. */
+  private completeLevel() {
+    const st = this.state;
+    if (st.levelComplete) return;
+    st.levelComplete = true;
+    this.save.json.levelComplete = true;
+    this.ice.fill(0);
+    this.iceChanges.clear();
+    this.iceNow = 0;
+    this.orig = null;
+    this.regrowList = []; this.regrowSet.clear();
+    st.melted = 1;
+    this.broadcast(MSG.ICE_FULL, { data: deflateRawSync(this.ice, { level: 6 }), level: st.level });
+    const ev: LevelEventMsg = { kind: 'complete', level: st.level };
+    this.broadcast(MSG.LEVEL_EVENT, ev);
+    const def = levelDef(st.level);
+    this.systemChat(`🎉 Level ${st.level} geschafft! ${def.reveal}`);
+    if (st.level < LEVELS.length) this.systemChat(`Der Host kann am Portal im Lager Level ${st.level + 1} starten: ${levelDef(st.level + 1).name}.`);
+    else this.systemChat('🏆 Ihr habt das Spiel durchgespielt!');
+    this.saveNow('level-complete');
+  }
+
+  /** Host startet das nächste Level: neues Biom, neues Feld, alle zurück ins Lager. */
+  private nextLevel() {
+    const st = this.state;
+    if (!st.levelComplete || st.level >= LEVELS.length) return;
+    const j = this.save.json;
+    // Maschinen einpacken und erstatten
+    let refund = 0;
+    for (const m of st.machines.values()) refund += CONFIG.industry.machines[m.kind].price;
+    st.machines.clear();
+    this.machineRetarget.clear();
+    st.money += refund;
+    st.level += 1;
+    st.levelComplete = false;
+    j.level = st.level;
+    j.levelComplete = false;
+    delete this.save.sections.ice;
+    j.iceTotal = undefined;
+    this.grid = buildHeightGrid(j.seed, st.level);
+    this.loadIce();
+    st.melted = 0;
+    j.players = {};
+    // alle ins Lager
+    let k = 0;
+    for (const c of this.clients as Client<ClientData>[]) {
+      const p = c.userData ? st.players.get(c.userData.publicId) : undefined;
+      if (!p) continue;
+      const S = CONFIG.world.spawn, bc = CONFIG.world.bergCenter;
+      const ang = k++ * (Math.PI / 2) + 0.4;
+      const x = S.x + Math.cos(ang) * CONFIG.world.spawnSpread, z = S.z + Math.sin(ang) * CONFIG.world.spawnSpread;
+      const t: TeleportMsg = { x, y: sampleGrid(this.grid, x, z) + 0.05, z, yaw: Math.atan2(-(bc.x - x), -(bc.z - z)) };
+      p.x = t.x; p.y = t.y; p.z = t.z; p.yaw = t.yaw;
+      c.userData!.lastMoveAt = Date.now();
+      c.send(MSG.ICE_FULL, { data: deflateRawSync(this.ice, { level: 6 }), level: st.level });
+      c.send(MSG.TELEPORT, t);
+    }
+    const ev: LevelEventMsg = { kind: 'start', level: st.level };
+    this.broadcast(MSG.LEVEL_EVENT, ev);
+    const def = levelDef(st.level);
+    this.systemChat(`➡️ Level ${st.level}: ${def.name}! Abbauen: ${def.material}. Verkauf: ${def.price} $/kg ${def.resource}.`);
+    if (refund) this.systemChat(`Eure Maschinen wurden eingepackt (+${refund.toLocaleString('de-CH')} $).`);
+    this.saveNow('next-level');
   }
 
   private meltedFraction() {
@@ -437,7 +558,7 @@ export class WorldRoom extends Room<WorldState> {
     if (!hit) return;
     const len = Math.hypot(dx, dy, dz) || 1;
     const removed = meltSphere(this.ice, hit.x + dx / len * 0.2, hit.y + dy / len * 0.2, hit.z + dz / len * 0.2,
-      tool.radius, toolRate(p.tool, this.state.timeOfDay) * dt, (i, v) => this.iceChanges.set(i, v));
+      tool.radius, toolRate(p.tool, this.state.timeOfDay, this.state.level) * dt, (i, v) => { this.iceChanges.set(i, v); this.trackRegrow(i); });
     if (removed > 0) {
       this.iceNow -= removed;
       this.dirty = true;
@@ -545,13 +666,14 @@ export class WorldRoom extends Room<WorldState> {
   private handleSell(client: Client<ClientData>) {
     const p = this.playerOf(client);
     if (!p || !nearPlace(p.x, p.z, CONFIG.places.sell, CONFIG.economy.interactRange + 2)) return;
-    if (p.snow < 1) return this.feedback(client, false, 'Dein Rucksack ist leer. Schmilz Eis am Scheeberg!');
+    if (p.snow < 1) return this.feedback(client, false, `Dein Rucksack ist leer. Bau ${levelDef(this.state.level).material} ab!`);
     const kg = Math.floor(p.snow);
-    const earn = Math.round(kg * CONFIG.economy.snowPrice);
+    const lv = levelDef(this.state.level);
+    const earn = Math.round(kg * lv.price);
     p.snow -= kg;
     this.state.money += earn;
     this.dirty = true;
-    this.feedback(client, true, `${kg.toLocaleString('de-CH')} kg Schnee verkauft: +${earn.toLocaleString('de-CH')} $`, 'sell');
+    this.feedback(client, true, `${kg.toLocaleString('de-CH')} kg ${lv.resource} verkauft: +${earn.toLocaleString('de-CH')} $`, 'sell');
   }
 
   private handleDeposit(client: Client<ClientData>) {
@@ -561,17 +683,18 @@ export class WorldRoom extends Room<WorldState> {
     const cap = batteryCap(this.state.battery);
     const room = cap - this.state.power;
     if (room < 0.5) return this.feedback(client, false, 'Akku voll! Grösseren Akku im Laden kaufen.');
-    const kg = Math.min(Math.floor(p.snow), Math.ceil(room / CONFIG.industry.kwhPerKg));
+    const kwh = levelDef(this.state.level).kwhPerKg;
+    const kg = Math.min(Math.floor(p.snow), Math.ceil(room / kwh));
     p.snow -= kg;
-    this.state.power = Math.min(cap, this.state.power + kg * CONFIG.industry.kwhPerKg);
+    this.state.power = Math.min(cap, this.state.power + kg * kwh);
     this.dirty = true;
-    this.feedback(client, true, `${kg.toLocaleString('de-CH')} kg eingespeist: +${Math.round(kg * CONFIG.industry.kwhPerKg).toLocaleString('de-CH')} kWh`, 'power');
+    this.feedback(client, true, `${kg.toLocaleString('de-CH')} kg eingespeist: +${Math.round(kg * kwh).toLocaleString('de-CH')} kWh`, 'power');
   }
 
   /** Maschinen: Ziel suchen, Strom verbrauchen, schmelzen. */
   private machineRetarget = new Map<string, number>();
   private tickMachines(dt: number, now: number) {
-    if (this.state.phase !== 'playing' || this.clients.length === 0) return;
+    if (this.state.phase !== 'playing' || this.clients.length === 0 || this.state.levelComplete) return;
     for (const ms of this.state.machines.values()) {
       const def = CONFIG.industry.machines[ms.kind];
       if (!ms.on) { ms.status = 0; continue; }
@@ -588,7 +711,7 @@ export class WorldRoom extends Room<WorldState> {
       const dx = ms.tx - ms.x, dy = ms.ty - (ms.y + MACHINE_HEAD), dz = ms.tz - ms.z;
       const len = Math.hypot(dx, dy, dz) || 1;
       const removed = meltSphere(this.ice, ms.tx + dx / len * 0.4, ms.ty + dy / len * 0.4, ms.tz + dz / len * 0.4,
-        def.radius, def.rate * dt, (i, v) => this.iceChanges.set(i, v));
+        def.radius, def.rate * levelDef(this.state.level).softness * dt, (i, v) => { this.iceChanges.set(i, v); this.trackRegrow(i); });
       if (removed > 0) { this.iceNow -= removed; this.dirty = true; }
       else this.machineRetarget.set(ms.id, now); // Ziel weg → sofort neu suchen
     }
@@ -606,6 +729,7 @@ export class WorldRoom extends Room<WorldState> {
     this.iceChanges.clear();
     this.broadcast(MSG.ICE_DIFF, { i: new Uint8Array(idx.buffer), v: val });
     this.state.melted = this.meltedFraction();
+    if (!this.state.levelComplete && this.state.melted >= levelDef(this.state.level).goal) this.completeLevel();
   }
 
   /* ------------------------------------------------------------------ */
@@ -623,6 +747,7 @@ export class WorldRoom extends Room<WorldState> {
     }
     const now = Date.now();
     this.tickMachines(dt, now);
+    if (this.state.phase === 'playing') this.tickRegrow(dt);
     this.flushIce(now);
     for (const c of this.clients as Client<ClientData>[]) {
       const p = c.userData ? this.state.players.get(c.userData.publicId) : undefined;
@@ -657,6 +782,8 @@ export class WorldRoom extends Room<WorldState> {
     j.timeOfDay = this.state.timeOfDay;
     j.melted = this.meltedFraction();
     j.money = this.state.money;
+    j.level = this.state.level;
+    j.levelComplete = this.state.levelComplete;
     j.power = this.state.power;
     j.plantBuilt = this.state.plantBuilt;
     j.battery = this.state.battery;

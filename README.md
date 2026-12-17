@@ -1,9 +1,11 @@
-# ⬇️ DOWNLOAD (Windows)
+# ⬇️ DOWNLOAD (Windows) – Version 0.3.0
 
 1. Bei GitHub eingeloggt sein.
-2. Hier klicken: **[Scheeberg-0.2.1-Setup.exe herunterladen](https://github.com/Xelaidiot/4-Gundis-1-Schneeberg/raw/main/DOWNLOAD/Scheeberg-0.2.1-Setup.exe)**
+2. Hier klicken: **[Scheeberg-0.3.0-Setup.exe herunterladen](https://github.com/Xelaidiot/4-Gundis-1-Schneeberg/raw/main/DOWNLOAD/Scheeberg-0.3.0-Setup.exe)**
 3. Oder oben den Ordner **DOWNLOAD** öffnen → Datei anklicken → rechts oben auf den **Pfeil nach unten** (Download).
-4. Datei doppelklicken → „Weitere Informationen“ → „Trotzdem ausführen“.
+4. Datei doppelklicken → „Weitere Informationen“ → „Trotzdem ausführen“. Deine Welten bleiben beim Update erhalten.
+
+**Neu in 0.3.0:** 4 Level – Scheeberg ❄, Felsberg 🪨, Wüste ⏳ und der Mond 🌙 als Boss-Level.
 
 ---
 
@@ -32,6 +34,17 @@ Das Spiel gibt es als **Desktop-App** (Windows, macOS, Linux). Wer die App start
 | ❄ **Schnee-Ankauf** (links im Lager, `E`) | Schnee → Geld für die Teamkasse. |
 | ⚡ **Schneekraftwerk** | Im Laden bauen. Eingespeister Schnee wird Strom (Akku ausbaubar). |
 | 🔥 **Maschinen** | Heizkanone, Infrarot-Turm, Plasma-Bohrer: im Laden kaufen, am Berg aufstellen, sie schmelzen mit Strom automatisch. `E` = ein/aus, `X` = abbauen (50 % zurück). |
+
+### Die Level
+
+| Level | Biom | Abbauen | Besonderheit |
+|---|---|---|---|
+| 1 | Eismeer ❄ | Eis (Scheeberg) | darin: ein Mammut mit Wikingerhelm auf dem Motorrad |
+| 2 | Alpen 🪨 | Fels | ca. 2× so hart, Geröll bringt 3 $/kg |
+| 3 | Wüste ⏳ | Sand (Dünenfeld) | noch härter, 6 $/kg, darin eine Rakete … |
+| 4 | **Boss: Mond** 🌙 | Mondgestein | sehr hart, **wächst nach**, geringe Schwerkraft, 15 $/kg |
+
+Ist das Ziel eines Levels erreicht (90 %, beim Mond 85 %), öffnet sich im Lager ein **Portal** – der Host startet dort mit `E` das nächste Level. Geld, Werkzeuge, Rucksack und Kraftwerk bleiben, Maschinen werden eingepackt und erstattet.
 
 ### Zusammen spielen
 

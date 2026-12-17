@@ -4,6 +4,7 @@
  * der Server ist die Autorität, der Client sagt das eigene Schmelzen sofort voraus.
  */
 import { CONFIG } from './config';
+import { levelDef } from './levels';
 
 export const ICE = CONFIG.ice;
 export const ISO = 128;
@@ -83,6 +84,112 @@ function bergSdf(wx: number, wy: number, wz: number, seed: number): number {
   const hh = Math.max(0, Math.min(1, 0.5 + 0.5 * (d2 - d) / k));
   d = d2 * (1 - hh) + d * hh - k * hh * (1 - hh);
   return d;
+}
+
+/* ---------------- Felsberg (Level 2) ---------------- */
+
+function rockRadius(wy: number, R0: number, H: number) {
+  const t = Math.min(1, Math.max(0, wy - PLINTH_Y) / H);
+  return R0 * Math.pow(Math.max(0, 1 - t), 0.85);
+}
+function rockSdf(wx: number, wy: number, wz: number, seed: number, R0: number, H: number) {
+  const bc = CONFIG.world.bergCenter;
+  const r = Math.hypot(wx - bc.x, wz - bc.z);
+  // Grate: „geriffeltes“ Rauschen + Felsstufen
+  const n = fbm3(wx * 0.05, wy * 0.035, wz * 0.05, seed + 21, 3);
+  const ridge = 1 - Math.abs(fbm3(wx * 0.09, wy * 0.05, wz * 0.09, seed + 33, 2) * 2 - 1);
+  const ang = Math.atan2(wz - bc.z, wx - bc.x);
+  const lobes = 0.07 * Math.sin(ang * 3 + seed % 7) + 0.04 * Math.sin(ang * 5 + n * 4);
+  const R = rockRadius(wy, R0, H) * (0.8 + 0.25 * n + 0.1 * ridge + lobes);
+  const steps = 0.2 * Math.sin(wy * 1.1 + n * 9 + ridge * 3) + 0.9 * (fbm3(wx * 0.2, wy * 0.2, wz * 0.2, seed + 47, 2) - 0.5); // Felsbänder + Bruchkanten
+  return r - R + steps;
+}
+
+/* ---------------- Dünen (Level 3) ---------------- */
+
+function duneHeight(wx: number, wz: number, seed: number, R0: number, H: number) {
+  const bc = CONFIG.world.bergCenter;
+  const r = Math.hypot(wx - bc.x, wz - bc.z);
+  const fall = Math.max(0, 1 - Math.pow(r / R0, 2.2));
+  if (fall <= 0) return -10;
+  const n = fbm3(wx * 0.04, 0, wz * 0.04, seed + 41, 3);
+  const waves = 0.5 + 0.5 * Math.sin(wx * 0.18 + n * 5) * Math.cos(wz * 0.11 - n * 3);
+  let top = PLINTH_Y - 0.5 + H * fall * (0.45 + 0.45 * waves + 0.25 * n);
+  // In der Mitte ein hoher Hügel – darunter liegt die Rakete vergraben
+  if (r < 14) top = Math.max(top, PLINTH_Y + 13 * (1 - (r / 14) ** 2) + 1.5);
+  // keine hauchdünnen Sandschichten knapp über dem Boden (sonst falsche Schattierung)
+  if (top < PLINTH_Y + 0.9) return -10;
+  return top;
+}
+
+/* ---------------- Mond (Level 4) ---------------- */
+
+function moonSdf(wx: number, wy: number, wz: number, seed: number, R: number, cy: number) {
+  const bc = CONFIG.world.bergCenter;
+  const dx = wx - bc.x, dy = wy - cy, dz = wz - bc.z;
+  const dist = Math.hypot(dx, dy, dz) || 1;
+  const n = fbm3(wx * 0.06, wy * 0.06, wz * 0.06, seed + 55, 3);
+  // Krater auf der Oberfläche
+  let dent = 0;
+  for (let i = 0; i < 14; i++) {
+    const th = hash3(i, 1, 2, seed + 91) * Math.PI * 2, ph = Math.acos(hash3(i, 3, 4, seed + 91) * 2 - 1);
+    const kx = Math.sin(ph) * Math.cos(th), ky = Math.cos(ph), kz = Math.sin(ph) * Math.sin(th);
+    const cr = 0.25 + hash3(i, 5, 6, seed + 91) * 0.35; // Kraterradius (rad)
+    const dot = (dx * kx + dy * ky + dz * kz) / dist;
+    const a = Math.acos(Math.max(-1, Math.min(1, dot)));
+    if (a < cr) dent += (1 - (a / cr) ** 2) * R * 0.12;
+  }
+  return dist - R * (0.93 + 0.1 * n) + dent;
+}
+
+/** Erzeugt das unberührte Abbaufeld eines Levels (nur aus Seed + Level, Server und Client identisch). */
+export function generateField(seed: number, level: number): Uint8Array {
+  const def = levelDef(level);
+  if (def.shape === 'iceberg') return generateIce(seed);
+  const data = new Uint8Array(ICE_SIZE);
+  const v = ICE.voxel;
+  const bc = CONFIG.world.bergCenter;
+  const put = (x: number, y: number, z: number, d: number) => {
+    const val = ISO - d * 160;
+    data[iceIndex(x, y, z)] = val <= 0 ? 0 : val >= 255 ? 255 : Math.round(val);
+  };
+  if (def.shape === 'dunes') {
+    // Höhenfeld: pro Säule nur einmal Rauschen
+    for (let z = 1; z < ICE.nz - 1; z++) {
+      const wz = ICE_ORIGIN.z + z * v;
+      for (let x = 1; x < ICE.nx - 1; x++) {
+        const wx = ICE_ORIGIN.x + x * v;
+        const top = duneHeight(wx, wz, seed, def.radius, def.height);
+        if (top < ICE_ORIGIN.y) continue;
+        for (let y = 1; y < ICE.ny - 1; y++) put(x, y, z, (ICE_ORIGIN.y + y * v) - top);
+      }
+    }
+    return data;
+  }
+  const R = def.radius, H = def.height;
+  const moonR = Math.min(R, (ICE.ny - 4) * v / 2), moonC = PLINTH_Y + moonR * 0.78;
+  for (let y = 1; y < ICE.ny - 1; y++) {
+    const wy = ICE_ORIGIN.y + y * v;
+    for (let z = 1; z < ICE.nz - 1; z++) {
+      const wz = ICE_ORIGIN.z + z * v;
+      for (let x = 1; x < ICE.nx - 1; x++) {
+        const wx = ICE_ORIGIN.x + x * v;
+        if (def.shape === 'mountain') {
+          const r = Math.hypot(wx - bc.x, wz - bc.z);
+          const rb = rockRadius(wy, R, H);
+          if (r > rb * 1.3 + 2.5) continue;
+          if (r < rb * 0.68 - 2) { data[iceIndex(x, y, z)] = 255; continue; }
+          put(x, y, z, rockSdf(wx, wy, wz, seed, R, H));
+        } else {
+          const d0 = Math.hypot(wx - bc.x, wy - moonC, wz - bc.z) - moonR;
+          if (d0 > moonR * 0.12 + 2) continue;
+          if (d0 < -moonR * 0.32 - 2) { data[iceIndex(x, y, z)] = 255; continue; }
+          put(x, y, z, moonSdf(wx, wy, wz, seed, moonR, moonC));
+        }
+      }
+    }
+  }
+  return data;
 }
 
 /** Erzeugt das unberührte Eis einer Welt (nur aus dem Seed, Server und Client identisch). */

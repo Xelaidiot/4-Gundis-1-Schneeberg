@@ -98,6 +98,10 @@ export class Sfx {
   /** Leises Plätschern, wenn ein Stück Eis wegschmilzt. */
   drip() { this.tone(1400 + Math.random() * 900, 0.06, 'sine', 0.035, 600 + Math.random() * 300); }
 
+  levelUp() {
+    [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.18, undefined, i * 0.12));
+    this.noise(1.6, 300, 0.4, 0.5);
+  }
   buy() { [660, 880, 1320].forEach((f, i) => this.tone(f, 0.14, 'triangle', 0.16, undefined, i * 0.06)); }
   sell() { [1046, 1318, 1568, 2093].forEach((f, i) => this.tone(f, 0.12, 'sine', 0.14, undefined, i * 0.05)); }
   error() { this.tone(220, 0.18, 'square', 0.08, 160); }

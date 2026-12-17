@@ -37,7 +37,7 @@ export class MainMenu {
           isDesktop ? h('button', { class: 'ghost', onclick: () => desktop!.quit() }, 'Beenden') : null,
         ),
       ),
-      h('div', { class: 'version' }, `Phase 2 · Schmelzen, Laden & Industrie${desktop ? ` · v${desktop.version}` : ''}${isDesktop ? ` · ${isLocalServer() ? 'Server: dieser PC' : `Server: ${serverBase().replace(/^https?:\/\//, '')}`}` : ''}`),
+      h('div', { class: 'version' }, `4 Level · Eis, Fels, Wüste, Mond${desktop ? ` · v${desktop.version}` : ''}${isDesktop ? ` · ${isLocalServer() ? 'Server: dieser PC' : `Server: ${serverBase().replace(/^https?:\/\//, '')}`}` : ''}`),
     ));
     if (message) this.messageDialog(message);
     else if (inviteCode) this.joinDialog(inviteCode);
@@ -116,7 +116,8 @@ export class MainMenu {
         step('💰', 'Verkaufen', 'Bring den Schnee zum Schnee-Ankauf (links im Lager, E). Das Geld kommt in die Teamkasse.'),
         step('🔧', 'Aufrüsten', 'Bessere Werkzeuge schmelzen schneller, grössere Rucksäcke tragen mehr.'),
         step('⚡', 'Industrie', 'Baut das Schneekraftwerk: eingespeister Schnee wird Strom. Damit laufen Heizkanonen und andere Maschinen, die ihr am Berg aufstellt.'),
-        step('🏔️', 'Das Ziel', 'Schmelzt zusammen den ganzen Scheeberg weg. Irgendetwas steckt darin …'),
+        step('🏔️', 'Level 1 – Der Scheeberg', 'Schmelzt zusammen den Eisberg weg. Irgendetwas steckt darin …'),
+        step('🌀', 'Weiter geht’s', 'Ist ein Level geschafft, öffnet sich im Lager ein Portal. Der Host startet dort das nächste Level: Felsberg 🪨, Wüste ⏳ und zum Schluss der Mond 🌙 als Boss – jedes härter als das davor. Geld und Werkzeuge nehmt ihr mit.'),
       ),
       h('p', { class: 'muted small' }, 'Im Spiel startet beim ersten Mal ein Tutorial. Du kannst es im Pausenmenü (Esc) jederzeit wiederholen.'),
       h('div', { class: 'row end' }, h('button', { onclick: () => this.closeDialog() }, 'Los geht’s!')),

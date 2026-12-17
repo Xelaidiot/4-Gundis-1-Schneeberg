@@ -32,6 +32,9 @@ export interface WorldSaveJson {
   machines: MachineSave[];
   /** Inventar je Spieler-Schlüssel. */
   inventory: Record<string, InventorySave>;
+  /** Aktuelles Level (1–4) und ob es geschafft ist. */
+  level: number;
+  levelComplete: boolean;
 }
 
 export interface InventorySave { tools: number; snow: number; backpack: number }
@@ -62,6 +65,8 @@ export function newWorldSave(seed: number): WorldSave {
       battery: 0,
       machines: [],
       inventory: {},
+      level: 1,
+      levelComplete: false,
     },
     sections: {},
   };
@@ -121,6 +126,8 @@ export function migrateSave(save: WorldSave): WorldSave {
       });
       delete s.sections.ice;
     },
+    // 2 → 3: Level-System. Bisherige Welten sind in Level 1.
+    2: (s) => { s.json.level = 1; s.json.levelComplete = false; },
   };
   while (save.version < CONFIG.save.formatVersion) {
     const step = steps[save.version];

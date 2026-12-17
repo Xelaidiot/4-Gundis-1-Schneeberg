@@ -105,6 +105,8 @@ export interface KickMsg { id: string }
 
 /* ---------- Server -> Client ---------- */
 export interface WelcomeMsg {
+  /** Aktuelles Level der Welt */
+  level: number;
   you: string;
   code: string;
   worldName: string;
@@ -146,6 +148,8 @@ export const MSG = {
   SELL: 'sell',
   /** Schnee ins Kraftwerk einspeisen */
   DEPOSIT: 'deposit',
+  /** Host: nächstes Level starten (wenn das aktuelle geschafft ist) */
+  NEXT_LEVEL: 'nextLevel',
   /** Nur im Debug-Modus (Tests/Entwicklung): { cmd: 'money', amount } | { cmd: 'tp', x, z } */
   DEBUG: 'debug',
   DEBUG_TIMESCALE: 'debugTimeScale',
@@ -159,6 +163,10 @@ export const MSG = {
   /** Geänderte Gitterpunkte: { i: Uint32-Indizes als Bytes, v: neue Werte } */
   ICE_DIFF: 'iceDiff',
   FEEDBACK: 'feedback',
+  /** Server setzt den Spieler an eine neue Position (z. B. Levelwechsel) */
+  TELEPORT: 'teleport',
+  /** Level geschafft / gewechselt (für Banner und Effekte) */
+  LEVEL_EVENT: 'levelEvent',
 } as const;
 
 /** Codes für Welten: 6 Zeichen ohne verwechselbare Zeichen (0/O, 1/I/L). */
@@ -184,7 +192,9 @@ export function sanitizeName(name: unknown, maxLen: number): string {
 }
 
 export interface MeltMsg { o: [number, number, number]; d: [number, number, number]; dt: number }
-export interface IceFullMsg { data: Uint8Array }
+export interface IceFullMsg { data: Uint8Array; level: number }
+export interface TeleportMsg { x: number; y: number; z: number; yaw: number }
+export interface LevelEventMsg { kind: 'complete' | 'start'; level: number }
 export interface IceDiffMsg { i: Uint8Array; v: Uint8Array }
 
 export type BuyKind = 'tool' | 'backpack' | 'plant' | 'battery';

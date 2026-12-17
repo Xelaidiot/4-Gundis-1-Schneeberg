@@ -19,8 +19,9 @@ import { MachineViews } from './machines';
 import { buildMachine, buildTool } from './tools';
 import { sampleIce } from '../../../shared/ice';
 import type { PlaceMsg } from '../../../shared/protocol';
-import type { MeltMsg, IceFullMsg, IceDiffMsg } from '../../../shared/protocol';
+import type { MeltMsg, IceFullMsg, IceDiffMsg, TeleportMsg, LevelEventMsg } from '../../../shared/protocol';
 import { NO_TOOL, owns, toolRate } from '../../../shared/economy';
+import { levelDef, LEVELS } from '../../../shared/levels';
 
 export interface MachineView { id: string; kind: number; x: number; y: number; z: number; yaw: number; on: boolean; status: number; tx: number; ty: number; tz: number }
 import type { Settings, Profile } from '../storage';
@@ -129,6 +130,7 @@ export class Game {
     this.particles = new Particles(this.scene);
     this.machineViews = new MachineViews(this.scene, this.particles);
     this.ice.onMelted = (x, y, z) => {
+      if (this.level !== 1) return;
       if (Math.random() < 0.5) this.particles.spawn(PK.Drop, x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.4, 0, -0.5, 0);
       if (this.dripCooldown <= 0 && this.camera.position.distanceToSquared(new THREE.Vector3(x, y, z)) < 400) {
         sfx.drip();
@@ -149,9 +151,16 @@ export class Game {
   }
 
   /** Baut die Welt für einen Seed (nur wenn er sich ändert). */
-  ensureWorld(seed: number) {
-    if (seed === this.seed && this.world) return;
+  /** Aktuelles Level (Biom) */
+  level = 1;
+  levelComplete = false;
+  onLevelEvent: ((m: LevelEventMsg) => void) | null = null;
+
+  ensureWorld(seed: number, level = 1) {
+    if (seed === this.seed && level === this.level && this.world) return;
     this.seed = seed;
+    this.level = level;
+    this.applyLevelLook();
     if (this.world) {
       this.scene.remove(this.world.group);
       this.world.group.traverse((o) => {
@@ -160,14 +169,16 @@ export class Game {
       });
     }
     this.physics?.dispose();
-    this.world = new World(this.scene, seed);
+    this.world = new World(this.scene, seed, level);
     this.physics = new Physics(this.world);
     this.ice.setPhysics(this.physics);
     this.world.setPlantBuilt(this.plantBuilt);
+    this.world.setPortal(this.levelComplete && level < LEVELS.length);
     // Vorarbeit beim Laden statt Ruckeln im Spiel: alle Shader einmal kompilieren
     this.prewarmShaders();
     this.local = new LocalPlayer(this.physics, this.input);
     this.local.onFellInWater = () => this.respawnFromWater();
+    this.local.gravityScale = levelDef(level).gravity;
     const S = CONFIG.world.spawn;
     this.local.spawn(S.x, this.world.heightAt(S.x, S.z), S.z, 0);
     if (this.settings) this.applySettings(this.settings);
@@ -179,6 +190,12 @@ export class Game {
   private auto = { level: 1, scale: 1, acc: 0, frames: 0, good: 0 };
   /** Tatsächlich verwendete Qualitätsstufe (bei „Auto“ die gerade gewählte). */
   effectiveQuality: Quality = 'mittel';
+
+  /** Farben der Abbau-Effekte passend zum Material des Levels. */
+  private applyLevelLook() {
+    const e = levelDef(this.level).effect;
+    this.particles.tint = e === 'steam' ? null : e === 'dust' ? [0.62, 0.58, 0.52] : e === 'sand' ? [0.93, 0.8, 0.55] : [0.72, 0.72, 0.74];
+  }
 
   /** Alle Materialien einmal kompilieren (Werkzeuge, Maschinen, Effekte), damit nichts beim ersten Auftauchen stockt. */
   private prewarmShaders() {
@@ -357,8 +374,20 @@ export class Game {
     this.unbind.push($(state).machines.onRemove((_m: any, id: string) => { this.machines.delete(id); this.machineViews.remove(id); }));
     this.unbind.push(room.onMessage(MSG.ICE_FULL, (m: IceFullMsg) => {
       this.previewToken++; // Vorschau-Berg verwerfen
+      const lv = m.level ?? 1;
+      if (lv !== this.ice.level) this.ice.setLevel(lv);
+      if (this.seed >= 0) this.ensureWorld(this.seed, lv);
       void this.ice.setCompressed(m.data);
     }));
+    this.unbind.push(room.onMessage(MSG.TELEPORT, (t: TeleportMsg) => {
+      this.local?.spawn(t.x, t.y, t.z, t.yaw);
+    }));
+    this.unbind.push(room.onMessage(MSG.LEVEL_EVENT, (m: LevelEventMsg) => {
+      if (m.kind === 'complete') this.revealBurst();
+      this.onLevelEvent?.(m);
+    }));
+    this.unbind.push($(state).listen('level', (v: number) => { this.level = v; this.world?.setPortal(this.levelComplete && v < LEVELS.length); }, true));
+    this.unbind.push($(state).listen('levelComplete', (v: boolean) => { this.levelComplete = v; this.world?.setPortal(v && this.level < LEVELS.length); this.onEconomy?.(); }, true));
     this.unbind.push(room.onMessage(MSG.ICE_DIFF, (m: IceDiffMsg) => {
       const idx = new Uint32Array(m.i.slice().buffer);
       this.ice.applyDiff(idx, m.v);
@@ -392,6 +421,8 @@ export class Game {
     this.cancelPlacing();
     this.plantBuilt = false;
     this.world?.setPlantBuilt(false);
+    this.levelComplete = false;
+    this.world?.setPortal(false);
     this.myTools = 0; this.mySnow = 0; this.myBackpack = 0; this.toolSlot = NO_TOOL; this.money = 0; this.power = 0; this.battery = 0;
     this.vm.setTool(NO_TOOL);
     this.me.setTool(NO_TOOL);
@@ -529,7 +560,7 @@ export class Game {
         dir.x * 9 + (Math.random() - 0.5) * 1.4, dir.y * 9 + (Math.random() - 0.5) * 1.4, dir.z * 9 + (Math.random() - 0.5) * 1.4);
     }
     if (hit) {
-      const removed = this.ice.predictMelt(hit.x + dir.x * 0.2, hit.y + dir.y * 0.2, hit.z + dir.z * 0.2, tool.radius, toolRate(this.toolSlot, this.timeOfDay) * dt);
+      const removed = this.ice.predictMelt(hit.x + dir.x * 0.2, hit.y + dir.y * 0.2, hit.z + dir.z * 0.2, tool.radius, toolRate(this.toolSlot, this.timeOfDay, this.level) * dt);
       this.meltedByMe += removed;
       const strength = Math.min(1, removed / (900 * dt + 1));
       this.hitLevel += (Math.max(0.35, strength) - this.hitLevel) * Math.min(1, dt * 8);
@@ -542,6 +573,17 @@ export class Game {
     if (this.meltAcc >= 1 / CONFIG.melt.sendHz) this.sendMelt();
   }
 
+  /** Level geschafft: grosse Wolke, wo eben noch der Berg stand. */
+  private revealBurst() {
+    const bc = CONFIG.world.bergCenter;
+    for (let i = 0; i < 700; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.random() * levelDef(this.level).radius;
+      this.particles.spawn(PK.Steam, bc.x + Math.cos(a) * r, 1 + Math.random() * 25, bc.z + Math.sin(a) * r,
+        (Math.random() - 0.5) * 3, 1 + Math.random() * 3, (Math.random() - 0.5) * 3);
+    }
+    sfx.levelUp();
+  }
+
   /** Dampf, Tropfen und Krümel an einer Schmelzstelle. */
   private effectsAt(x: number, y: number, z: number, dir: THREE.Vector3, dt: number, intensity: number) {
     const n = dt * 60 * intensity;
@@ -549,8 +591,8 @@ export class Game {
       this.particles.spawn(PK.Steam, x - dir.x * 0.2 + (Math.random() - 0.5) * 0.5, y + (Math.random() - 0.3) * 0.4, z - dir.z * 0.2 + (Math.random() - 0.5) * 0.5,
         -dir.x * 0.8 + (Math.random() - 0.5) * 0.6, 0.6 + Math.random() * 0.8, -dir.z * 0.8 + (Math.random() - 0.5) * 0.6);
     }
-    if (Math.random() < n * 0.5) this.particles.spawn(PK.Drop, x, y - 0.1, z, (Math.random() - 0.5) * 0.8 - dir.x, Math.random() * 0.5, (Math.random() - 0.5) * 0.8 - dir.z);
-    if (Math.random() < n * 0.25) this.particles.spawn(PK.Crumb, x, y, z, (Math.random() - 0.5) * 2.5 - dir.x * 1.5, 1 + Math.random() * 2, (Math.random() - 0.5) * 2.5 - dir.z * 1.5);
+    if (this.level === 1 && Math.random() < n * 0.5) this.particles.spawn(PK.Drop, x, y - 0.1, z, (Math.random() - 0.5) * 0.8 - dir.x, Math.random() * 0.5, (Math.random() - 0.5) * 0.8 - dir.z);
+    if (Math.random() < n * (this.level === 1 ? 0.25 : 0.8)) this.particles.spawn(PK.Crumb, x, y, z, (Math.random() - 0.5) * 2.5 - dir.x * 1.5, 1 + Math.random() * 2, (Math.random() - 0.5) * 2.5 - dir.z * 1.5);
     if (Math.random() < n * 0.2) this.particles.spawn(PK.Spark, x + (Math.random() - 0.5) * 0.6, y + (Math.random() - 0.5) * 0.6, z + (Math.random() - 0.5) * 0.6, 0, 0.4, 0);
   }
 
